@@ -3,6 +3,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const admin = require('firebase-admin');
 const { FirestoreStore } = require('./firestoreStore');
+const { FirestoreRestStore } = require('./firestoreRestStore');
 const { LocalStore } = require('./localStore');
 
 let storeInstance = null;
@@ -18,8 +19,7 @@ let firebaseStatus = {
   message: ''
 };
 
-function loadFirebaseCredential() {
-  // 1. Base64-encoded service account JSON (ideal for Vercel)
+function loadFirebaseServiceAccount() {
   if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
     try {
       const decoded = Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64.trim(), 'base64').toString('utf8');
@@ -30,7 +30,6 @@ function loadFirebaseCredential() {
     }
   }
 
-  // 2. Inline JSON env var (Vercel / Render / Railway)
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
     try {
       const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
@@ -43,7 +42,6 @@ function loadFirebaseCredential() {
     }
   }
 
-  // 3. Three individual env vars (easiest to paste in Vercel Dashboard)
   if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
     return {
       serviceAccount: {
@@ -55,7 +53,6 @@ function loadFirebaseCredential() {
     };
   }
 
-  // 4. Local file (default: ./serviceAccountKey.json)
   const configuredPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || './serviceAccountKey.json';
   const resolvedPath = path.isAbsolute(configuredPath)
     ? configuredPath
@@ -70,11 +67,24 @@ function loadFirebaseCredential() {
   return null;
 }
 
-async function _doInitDatabase() {
-  const credInfo = loadFirebaseCredential();
+function loadFirebaseRestAuthConfig() {
+  const projectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
+  const apiKey = (process.env.FIREBASE_WEB_API_KEY || '').trim();
+  const serverEmail = (process.env.FIREBASE_SERVER_EMAIL || '').trim();
+  const serverPassword = (process.env.FIREBASE_SERVER_PASSWORD || '').trim();
 
-  if (credInfo) {
-    const { serviceAccount, source } = credInfo;
+  if (projectId && apiKey && serverEmail && serverPassword) {
+    return { projectId, apiKey, serverEmail, serverPassword };
+  }
+  return null;
+}
+
+async function _doInitDatabase() {
+  const saCred = loadFirebaseServiceAccount();
+  const restConfig = loadFirebaseRestAuthConfig();
+
+  if (saCred) {
+    const { serviceAccount, source } = saCred;
     const projectId = serviceAccount.project_id || process.env.FIREBASE_PROJECT_ID;
     const storageBucket = (process.env.FIREBASE_STORAGE_BUCKET || '').trim() || undefined;
 
@@ -89,7 +99,7 @@ async function _doInitDatabase() {
     try {
       firestoreInstance.settings({ ignoreUndefinedProperties: true });
     } catch {
-      // settings() may already have been called on warm serverless container
+      // ignore on warm serverless reuse
     }
 
     if (storageBucket) {
@@ -106,13 +116,25 @@ async function _doInitDatabase() {
       isVercel: Boolean(process.env.VERCEL),
       message: storageBucket
         ? `متصل بـ Firebase Cloud Firestore + Firebase Storage (المشروع: ${projectId})`
-        : `متصل بـ Firebase Cloud Firestore (المشروع: ${projectId}) — يتم حفظ ملفات الكتب الرسمية مباشرة داخل Firestore بأمان.`
+        : `متصل بـ Firebase Cloud Firestore (المشروع: ${projectId}) — يتم حفظ الكتب الرسمية بأمان داخل Firestore.`
     };
-    console.log(`[Firebase] Connected to Cloud Firestore (Project: ${projectId}, Source: ${source})`);
+    console.log(`[Firebase] Connected via Admin SDK (Project: ${projectId}, Source: ${source})`);
+  } else if (restConfig) {
+    storeInstance = new FirestoreRestStore(restConfig);
+    firebaseStatus = {
+      mode: 'firebase',
+      projectId: restConfig.projectId,
+      storageBucket: null,
+      storageMode: 'firestore_rest_blob',
+      source: 'FIREBASE_AUTH_REST',
+      isVercel: Boolean(process.env.VERCEL),
+      message: `متصل بـ Firebase Cloud Firestore (المشروع: ${restConfig.projectId}) عبر مصادقة الخادم الآمنة — بدون الحاجة لمفتاح JSON.`
+    };
+    console.log(`[Firebase] Connected via Key-Free Firestore REST Auth (Project: ${restConfig.projectId})`);
   } else {
     if (process.env.VERCEL) {
       throw new Error(
-        'لم يتم ضبط متغيرات Firebase في Vercel بعد! يرجى إضافة FIREBASE_PROJECT_ID و FIREBASE_CLIENT_EMAIL و FIREBASE_PRIVATE_KEY (أو FIREBASE_SERVICE_ACCOUNT_JSON) في إعدادات المشروع على Vercel ثم إعادة النشر.'
+        'لم يتم ضبط متغيرات Firebase في Vercel بعد! أضف FIREBASE_PROJECT_ID و FIREBASE_WEB_API_KEY و FIREBASE_SERVER_EMAIL و FIREBASE_SERVER_PASSWORD في إعدادات المشروع على Vercel ثم أعد النشر.'
       );
     }
 
@@ -125,9 +147,9 @@ async function _doInitDatabase() {
       storageMode: 'local_private',
       source: null,
       isVercel: false,
-      message: 'الوضع التجريبي المحلي مفعّل مؤقتاً — ضع ملف serviceAccountKey.json (أو متغيرات البيئة على Vercel) للاتصال الفوري بـ Firebase Cloud Firestore.'
+      message: 'الوضع التجريبي المحلي مفعّل مؤقتاً — أضف متغيرات Firebase للاتصال الفوري بـ Cloud Firestore.'
     };
-    console.log('[Firebase] serviceAccountKey.json not found — running in local Firestore-compatible preview mode.');
+    console.log('[Firebase] No Firebase credentials found — running in local preview mode.');
   }
 
   await seedDefaultAdmin(storeInstance);

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Readable } = require('stream');
-const { getFirebaseBucket, getFirestoreDb } = require('./db');
+const { getFirebaseBucket, getFirestoreDb, getStore } = require('./db');
 
 const LOCAL_UPLOAD_DIR = path.resolve(process.cwd(), 'storage', 'uploads');
 const FIRESTORE_CHUNK_BYTES = 600 * 1024; // ~800KB base64 per Firestore doc (safely under 1MB limit)
@@ -39,7 +39,7 @@ async function saveAttachmentFile(file) {
   const buffer = file.buffer;
   const sizeBytes = file.size || (buffer ? buffer.length : 0);
 
-  // 1. Firebase Cloud Storage (when FIREBASE_STORAGE_BUCKET is configured)
+  // 1. Firebase Cloud Storage (when FIREBASE_STORAGE_BUCKET is configured with Admin SDK)
   const bucket = getFirebaseBucket();
   if (bucket) {
     const cloudPath = `official-documents/${storedName}`;
@@ -62,7 +62,7 @@ async function saveAttachmentFile(file) {
     };
   }
 
-  // 2. Cloud Firestore chunked blobs (works on 100% FREE Firebase Spark + Vercel Serverless!)
+  // 2. Cloud Firestore chunked blobs via Admin SDK
   const firestore = getFirestoreDb();
   if (firestore) {
     const totalChunks = Math.max(1, Math.ceil(buffer.length / FIRESTORE_CHUNK_BYTES));
@@ -92,7 +92,34 @@ async function saveAttachmentFile(file) {
     };
   }
 
-  // 3. Local private disk (local development preview only)
+  // 3. Cloud Firestore chunked blobs via Key-Free REST Store (works on Vercel + Spark + Org-restricted projects!)
+  const store = getStore();
+  if (typeof store.saveBlobChunk === 'function') {
+    const totalChunks = Math.max(1, Math.ceil(buffer.length / FIRESTORE_CHUNK_BYTES));
+    for (let i = 0; i < totalChunks; i++) {
+      const slice = buffer.subarray(i * FIRESTORE_CHUNK_BYTES, (i + 1) * FIRESTORE_CHUNK_BYTES);
+      await store.saveBlobChunk(`${id}_chunk_${i}`, {
+        attachment_id: id,
+        chunk_index: i,
+        total_chunks: totalChunks,
+        data_b64: slice.toString('base64'),
+        created_at: new Date().toISOString()
+      });
+    }
+
+    return {
+      id,
+      original_name: originalName,
+      stored_name: id,
+      storage_provider: 'firestore_rest_blob',
+      chunk_count: totalChunks,
+      mime_type: mimeType,
+      size_bytes: sizeBytes,
+      created_at: new Date().toISOString()
+    };
+  }
+
+  // 4. Local private disk (local development preview only)
   ensureLocalUploadDir();
   const diskPath = path.join(LOCAL_UPLOAD_DIR, storedName);
   fs.writeFileSync(diskPath, buffer);
@@ -137,6 +164,19 @@ async function getAttachmentReadStream(attachment) {
     return Readable.from(Buffer.concat(buffers));
   }
 
+  if (attachment.storage_provider === 'firestore_rest_blob') {
+    const store = getStore();
+    if (typeof store.getBlobChunk !== 'function') return null;
+    const totalChunks = Number(attachment.chunk_count || 1);
+    const buffers = [];
+    for (let i = 0; i < totalChunks; i++) {
+      const chunk = await store.getBlobChunk(`${attachment.stored_name}_chunk_${i}`);
+      if (!chunk || !chunk.data_b64) return null;
+      buffers.push(Buffer.from(chunk.data_b64, 'base64'));
+    }
+    return Readable.from(Buffer.concat(buffers));
+  }
+
   const safeName = path.basename(attachment.stored_name);
   const diskPath = path.join(LOCAL_UPLOAD_DIR, safeName);
   if (!fs.existsSync(diskPath)) return null;
@@ -163,6 +203,16 @@ async function deleteAttachmentFile(attachment) {
         batch.delete(col.doc(`${attachment.stored_name}_chunk_${i}`));
       }
       await batch.commit();
+      return;
+    }
+
+    if (attachment.storage_provider === 'firestore_rest_blob') {
+      const store = getStore();
+      if (typeof store.deleteBlobChunk !== 'function') return;
+      const totalChunks = Number(attachment.chunk_count || 1);
+      for (let i = 0; i < totalChunks; i++) {
+        await store.deleteBlobChunk(`${attachment.stored_name}_chunk_${i}`);
+      }
       return;
     }
 

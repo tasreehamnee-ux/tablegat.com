@@ -4,58 +4,47 @@
 
 ---
 
-## خطوات النشر السحابي الكامل: Firebase ← GitHub ← Vercel (مجاني 100%)
+## خطوات النشر السحابي الكامل: Firebase ← GitHub ← Vercel (بدون الحاجة لمفتاح JSON!)
 
-### الخطوة 1: تجهيز قاعدة بيانات Firebase
-1. افتح [Firebase Console](https://console.firebase.google.com/) وأنشئ مشروعاً جديداً.
-2. من القائمة الجانبية اختر **Build ← Firestore Database** ← **Create database** ← **Start in production mode**.
-3. افتح تبويب **Rules** في Firestore، والصق محتوى ملف `firestore.rules` ثم اضغط **Publish**.
-4. اذهب إلى **⚙️ Project Settings ← Service Accounts** ثم اضغط **Generate new private key** لتحميل ملف JSON (لا ترفعه إلى GitHub أبداً!).
-5. افتح ملف JSON الذي نزلته وستجد فيه 3 قيم ستحتاجها في Vercel:
-   - `project_id`
-   - `client_email`
-   - `private_key`
+### الخطوة 1: تجهيز Firebase (مشروع `tablegat`)
+1. **تفعيل حساب الخادم السري في Authentication:**
+   - افتح **Firebase Console ← Build ← Authentication ← Get started**.
+   - من تبويب **Sign-in method** فعّل **Email/Password** ثم اضغط **Save**.
+   - من تبويب **Users** اضغط **Add user** وأنشئ حساباً واحداً خاصاً بالخادم فقط:
+     - **Email:** `backend@tablegat.internal`
+     - **Password:** اختر كلمة مرور قوية واحفظها لاستخدامها في Vercel.
+2. **قفل قواعد Firestore Database:**
+   - اذهب إلى **Firestore Database ← Rules** والصق الكود التالي ثم اضغط **Publish**:
+   ```js
+   rules_version = '2';
 
-> **ملاحظة مهمة:** يعمل المشروع مجاناً على خطة **Firebase Spark** بدون بطاقة ائتمان — يتم حفظ التبليغات والمشتركين وملفات الكتب الرسمية مباشرة داخل Cloud Firestore بأمان تام. (وإذا أردت لاحقاً ربط Firebase Storage يكفي إضافة متغير `FIREBASE_STORAGE_BUCKET`).
-
----
-
-### الخطوة 2: رفع المشروع إلى GitHub
-1. أنشئ مستودعاً جديداً (Repository) في حسابك على [GitHub](https://github.com/new) (يُفضل جعله **Private**).
-2. من داخل مجلد المشروع نفّذ الأوامر التالية في PowerShell أو Terminal (استبدل الرابط برابط مستودعك):
-   ```bash
-   git branch -M main
-   git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git
-   git push -u origin main
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /{document=**} {
+         allow read, write: if request.auth != null
+           && request.auth.token.email == 'backend@tablegat.internal';
+       }
+     }
+   }
    ```
 
-> ملف `.gitignore` جاهز مسبقاً لمنع رفع `serviceAccountKey.json` أو `.env` أو `node_modules` إلى GitHub.
-
 ---
 
-### الخطوة 3: النشر على Vercel وربطه بـ Firebase
+### الخطوة 2: النشر على Vercel وربطه بـ Firebase
 1. ادخل إلى [Vercel](https://vercel.com/) بحساب GitHub واضغط **Add New… ← Project**.
-2. اختر المستودع الذي رفعته للتو ثم اضغط **Import**.
-3. قبل الضغط على Deploy، افتح قسم **Environment Variables** وأضف المتغيرات التالية:
+2. اختر مستودع **`tablegat.com`** واضغط **Import**.
+3. قبل الضغط على **Deploy**، افتح قسم **Environment Variables** وأضف المتغيرات التالية:
 
 | اسم المتغير | القيمة |
 |---|---|
-| `FIREBASE_PROJECT_ID` | قيمة `project_id` من ملف مفتاح Firebase |
-| `FIREBASE_CLIENT_EMAIL` | قيمة `client_email` من ملف مفتاح Firebase |
-| `FIREBASE_PRIVATE_KEY` | قيمة `private_key` كاملة من ملف مفتاح Firebase (من `-----BEGIN PRIVATE KEY-----` إلى `-----END PRIVATE KEY-----`) |
-| `SESSION_SECRET` | أي نص عشوائي طويل لحماية الجلسات (مثال: `MySuperSecretPortalKey2026!@#`) |
-| `DEFAULT_ADMIN_EMAIL` | البريد الذي تريده لحساب الأدمن (مثال: `admin@yourdomain.com`) |
-| `DEFAULT_ADMIN_PASSWORD` | كلمة مرور قوية لحساب الأدمن |
+| `FIREBASE_PROJECT_ID` | `tablegat` |
+| `FIREBASE_WEB_API_KEY` | قيمة `apiKey` من إعدادات مشروعك في Firebase |
+| `FIREBASE_SERVER_EMAIL` | `backend@tablegat.internal` |
+| `FIREBASE_SERVER_PASSWORD` | كلمة المرور التي وضعتها لحساب الخادم في Firebase Auth |
+| `SESSION_SECRET` | أي نص سري عشوائي طويل (مثال: `TablegatSecretKey#2026!`) |
+| `DEFAULT_ADMIN_EMAIL` | البريد الذي تريده لتسجيل دخول الأدمن |
+| `DEFAULT_ADMIN_PASSWORD` | كلمة مرور قوية للأدمن |
 | `DEFAULT_ADMIN_NAME` | `مدير النظام` |
 
-4. اضغط **Deploy** وانتظر أقل من دقيقة حتى يصبح موقعك متاحاً على رابط `https://your-project.vercel.app`!
-5. بعد الحصول على رابط Vercel، أضفه في متغير البيئة `SITE_URL` (أو مباشرة من لوحة تحكم الأدمن ← **⚙️ Firebase والبريد**) ثم فعّل إعدادات بريد Gmail/SMTP لإرسال إشعارات التبليغات الفردية لكل مشترك.
-
----
-
-## التشغيل المحلي للتجربة
-```bash
-npm install
-npm start
-```
-ثم افتح `http://localhost:3000`.
+4. اضغط **Deploy** — وخلال أقل من دقيقة سيعمل الموقع سحابياً ومتصلاً بـ **Firebase Cloud Firestore** مجاناً بالكامل!
+5. بعد النشر، سجّل دخولك كأدمن واذهب إلى **⚙️ Firebase والبريد** لتفعيل إشعارات البريد الإلكتروني (Gmail / SMTP) ووضع رابط موقعك في Vercel.
