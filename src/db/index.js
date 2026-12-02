@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
-const admin = require('firebase-admin');
 const { FirestoreStore } = require('./firestoreStore');
 const { FirestoreRestStore } = require('./firestoreRestStore');
 const { LocalStore } = require('./localStore');
@@ -84,6 +83,7 @@ async function _doInitDatabase() {
   const restConfig = loadFirebaseRestAuthConfig();
 
   if (saCred) {
+    const admin = require('firebase-admin');
     const { serviceAccount, source } = saCred;
     const projectId = serviceAccount.project_id || process.env.FIREBASE_PROJECT_ID;
     const storageBucket = (process.env.FIREBASE_STORAGE_BUCKET || '').trim() || undefined;
