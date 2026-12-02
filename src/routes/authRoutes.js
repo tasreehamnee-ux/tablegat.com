@@ -153,10 +153,7 @@ router.post('/auth/change-password', requireAuth, async (req, res, next) => {
   try {
     const current_password = String(req.body.current_password || '');
     const new_password = String(req.body.new_password || '');
-
-    if (new_password.length < 6) {
-      return res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.' });
-    }
+    const new_email = req.body.new_email !== undefined ? String(req.body.new_email).trim().toLowerCase() : null;
 
     const valid = await bcrypt.compare(current_password, req.user.password_hash);
     if (!valid) {
@@ -164,10 +161,39 @@ router.post('/auth/change-password', requireAuth, async (req, res, next) => {
     }
 
     const store = getStore();
-    const password_hash = await bcrypt.hash(new_password, 10);
-    await store.updateUser(req.user.id, { password_hash });
+    const patch = {};
 
-    res.json({ message: 'تم تحديث كلمة المرور بنجاح.' });
+    if (new_email && new_email !== req.user.email) {
+      if (req.user.role !== 'admin') {
+        return res.status(403).json({ error: 'تغيير البريد الإلكتروني متاح لمدير النظام فقط.' });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(new_email)) {
+        return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
+      }
+      const existing = await store.getUserByEmail(new_email);
+      if (existing && existing.id !== req.user.id) {
+        return res.status(409).json({ error: 'هذا البريد الإلكتروني مستخدم لحساب آخر.' });
+      }
+      patch.email = new_email;
+    }
+
+    if (new_password) {
+      if (new_password.length < 6) {
+        return res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.' });
+      }
+      patch.password_hash = await bcrypt.hash(new_password, 10);
+    }
+
+    if (Object.keys(patch).length === 0) {
+      return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني جديد أو كلمة مرور جديدة.' });
+    }
+
+    const updated = await store.updateUser(req.user.id, patch);
+
+    res.json({
+      message: 'تم تحديث بيانات الحساب بنجاح.',
+      user: sanitizeUserForSelf(updated)
+    });
   } catch (err) {
     next(err);
   }

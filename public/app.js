@@ -845,7 +845,7 @@
             </div>
           </div>
           <div class="topbar-actions">
-            <button type="button" class="topbar-btn" id="btn-change-pw">كلمة المرور</button>
+            <button type="button" class="topbar-btn" id="btn-change-pw">حسابي وكلمة المرور</button>
             <button type="button" class="topbar-btn" id="btn-logout">خروج</button>
           </div>
         </div>
@@ -2094,25 +2094,32 @@
 
   // ===== Shared Modals & Actions =====
   function openChangePasswordModal() {
+    const isAdmin = state.user && state.user.role === 'admin';
     openModal(`
       <div class="modal-header">
-        <h3>تغيير كلمة المرور</h3>
+        <h3>${isAdmin ? 'تعديل بريد الأدمن وكلمة المرور' : 'تغيير كلمة المرور'}</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="change-pw-form">
         <div class="modal-body">
+          ${isAdmin ? `
+            <div class="form-group">
+              <label class="form-label">البريد الإلكتروني للأدمن</label>
+              <input type="email" name="new_email" class="form-control" value="${esc(state.user.email)}" required />
+            </div>
+          ` : ''}
           <div class="form-group">
-            <label class="form-label">كلمة المرور الحالية</label>
+            <label class="form-label">كلمة المرور الحالية *</label>
             <input type="password" name="current_password" class="form-control" required />
           </div>
           <div class="form-group">
-            <label class="form-label">كلمة المرور الجديدة (6 أحرف على الأقل)</label>
-            <input type="password" name="new_password" class="form-control" required minlength="6" />
+            <label class="form-label">كلمة المرور الجديدة ${isAdmin ? '(اختياري — اتركها فارغة إذا لم ترد تغييرها)' : '(6 أحرف على الأقل)'}</label>
+            <input type="password" name="new_password" class="form-control" ${isAdmin ? '' : 'required'} minlength="6" />
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close-modal>إلغاء</button>
-          <button type="submit" class="btn btn-primary">تحديث كلمة المرور</button>
+          <button type="submit" class="btn btn-primary">حفظ التغييرات</button>
         </div>
       </form>
     `, 'modal-sm');
@@ -2121,15 +2128,19 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       try {
+        const body = {
+          current_password: fd.get('current_password'),
+          new_password: fd.get('new_password') || ''
+        };
+        if (isAdmin) body.new_email = fd.get('new_email');
         const res = await api('/api/auth/change-password', {
           method: 'POST',
-          body: {
-            current_password: fd.get('current_password'),
-            new_password: fd.get('new_password')
-          }
+          body
         });
+        if (res.user) state.user = res.user;
         closeModal();
         showToast(res.message, 'success');
+        render();
       } catch (err) {
         showToast(err.message, 'error');
       }
