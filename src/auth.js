@@ -2,11 +2,15 @@ const { getStore } = require('./db');
 
 const COOKIE_NAME = 'portal_session';
 
+function isCloudServerless() {
+  return Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
+
 function setSessionCookie(res, token) {
   res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production'),
+    secure: Boolean(isCloudServerless() || process.env.NODE_ENV === 'production'),
     maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/'
   });

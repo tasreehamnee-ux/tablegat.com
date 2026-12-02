@@ -132,9 +132,10 @@ async function _doInitDatabase() {
     };
     console.log(`[Firebase] Connected via Key-Free Firestore REST Auth (Project: ${restConfig.projectId})`);
   } else {
-    if (process.env.VERCEL) {
+    const isServerless = Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
+    if (isServerless) {
       throw new Error(
-        'لم يتم ضبط متغيرات Firebase في Vercel بعد! أضف FIREBASE_PROJECT_ID و FIREBASE_WEB_API_KEY و FIREBASE_SERVER_EMAIL و FIREBASE_SERVER_PASSWORD في إعدادات المشروع على Vercel ثم أعد النشر.'
+        'لم يتم ضبط متغيرات Firebase بعد! أضف FIREBASE_PROJECT_ID و FIREBASE_WEB_API_KEY و FIREBASE_SERVER_EMAIL و FIREBASE_SERVER_PASSWORD في إعدادات Environment Variables على الاستضافة ثم أعد النشر.'
       );
     }
 

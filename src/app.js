@@ -40,6 +40,7 @@ function createApp() {
     res.json({
       ok: true,
       vercel: Boolean(process.env.VERCEL),
+      netlify: Boolean(process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME),
       node: process.version,
       env_check: {
         FIREBASE_PROJECT_ID: Boolean(process.env.FIREBASE_PROJECT_ID),

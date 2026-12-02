@@ -23,12 +23,13 @@ router.get('/public/config', async (req, res, next) => {
   try {
     const store = getStore();
     const settings = await store.getSettings();
+    const isServerless = Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
     res.json({
       site_name: settings.site_name,
       site_subtitle: settings.site_subtitle,
       allow_self_registration: Boolean(settings.allow_self_registration),
-      realtime_mode: process.env.VERCEL ? 'poll' : 'sse',
-      max_upload_mb: process.env.VERCEL ? 4 : 25
+      realtime_mode: isServerless ? 'poll' : 'sse',
+      max_upload_mb: process.env.VERCEL ? 4 : isServerless ? 5 : 25
     });
   } catch (err) {
     next(err);
