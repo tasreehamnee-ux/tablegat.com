@@ -92,7 +92,7 @@ class FirestoreRestStore {
     if (this._idToken && Date.now() < this._tokenExpiresAt - 60000) {
       return this._idToken;
     }
-    const res = await fetch(
+    const signInRes = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(this.apiKey)}`,
       {
         method: 'POST',
@@ -104,11 +104,46 @@ class FirestoreRestStore {
         })
       }
     );
-    const data = await res.json();
-    if (!res.ok || !data.idToken) {
+    let data = await signInRes.json();
+
+    // Auto-provision the dedicated backend service user on first boot if it doesn't exist yet
+    if ((!signInRes.ok || !data.idToken) && data?.error?.message === 'INVALID_LOGIN_CREDENTIALS') {
+      const signUpRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(this.apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: this.serverEmail,
+            password: this.serverPassword,
+            returnSecureToken: true
+          })
+        }
+      );
+      const signUpData = await signUpRes.json();
+      if (signUpRes.ok && signUpData.idToken) {
+        data = signUpData;
+      } else {
+        const signUpErr = signUpData?.error?.message || 'AUTH_FAILED';
+        if (signUpErr === 'EMAIL_EXISTS') {
+          throw new Error(
+            `الحساب (${this.serverEmail}) موجود في Firebase Authentication بكلمة مرور مختلفة عن الموجودة في Render. احذف هذا المستخدم فقط من Firebase Authentication ثم حدّث الصفحة، وسيُنشئه الموقع تلقائياً بكلمة المرور الصحيحة.`
+          );
+        }
+        if (signUpErr === 'OPERATION_NOT_ALLOWED') {
+          throw new Error(
+            'يرجى تفعيل خيار Email/Password في Firebase Console ← Authentication ← Sign-in method ثم تحديث الصفحة.'
+          );
+        }
+        throw new Error(
+          `فشل مصادقة الخادم مع Firebase Auth (${signUpErr}) للبريد (${this.serverEmail}).`
+        );
+      }
+    } else if (!signInRes.ok || !data.idToken) {
       const msg = data?.error?.message || 'AUTH_FAILED';
-      throw new Error(`فشل مصادقة خادم البوابة مع Firebase Auth (${msg}). تأكد من تفعيل Email/Password وإنشاء حساب الخادم في Firebase Authentication.`);
+      throw new Error(`فشل مصادقة خادم البوابة مع Firebase Auth (${msg}) للبريد (${this.serverEmail}).`);
     }
+
     this._idToken = data.idToken;
     const expiresInSec = Number(data.expiresIn || 3600);
     this._tokenExpiresAt = Date.now() + expiresInSec * 1000;
