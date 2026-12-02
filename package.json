@@ -1,0 +1,20 @@
+{
+  "name": "private-announcements-portal",
+  "version": "1.0.0",
+  "description": "بوابة التبليغات والكتب الرسمية - نظام تبليغات خاص بقاعدة بيانات Firebase Firestore وعزل تام بين المشتركين وإشعارات بريدية",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "firebase-admin": "^13.0.2",
+    "helmet": "^8.0.0",
+    "multer": "^2.0.1",
+    "nodemailer": "^6.10.0"
+  }
+}

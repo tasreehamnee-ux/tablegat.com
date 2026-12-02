@@ -1,0 +1,708 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const multer = require('multer');
+const { getStore, getFirebaseStatus } = require('../db');
+const { requireAdmin, canUserAccessAnnouncement, sanitizeUserForAdmin } = require('../auth');
+const { saveAttachmentFile, deleteAttachmentFile } = require('../storage');
+const {
+  sendIndividualAnnouncementEmail,
+  sendAccountApprovedEmail,
+  sendTestEmail
+} = require('../mailer');
+const { pushEventToUser } = require('../sse');
+
+const router = express.Router();
+router.use(requireAdmin);
+
+const ALLOWED_MIME_PREFIXES = [
+  'application/pdf',
+  'image/',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'text/plain'
+];
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    files: 10,
+    fileSize: 25 * 1024 * 1024 // 25MB per official document
+  },
+  fileFilter: (req, file, cb) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const allowed = ALLOWED_MIME_PREFIXES.some((prefix) => mime.startsWith(prefix)) ||
+      /\.(pdf|doc|docx|xls|xlsx|ppt|pptx|png|jpg|jpeg|webp|txt)$/i.test(file.originalname || '');
+    if (!allowed) {
+      return cb(new Error('نوع الملف غير مدعوم. يُسمح بملفات PDF و Word و Excel والصور والملفات النصية.'));
+    }
+    cb(null, true);
+  }
+});
+
+function resolveTargetedSubscribers(announcement, allUsers) {
+  const approvedSubscribers = allUsers.filter(
+    (u) => u.role === 'subscriber' && u.status === 'approved'
+  );
+  return approvedSubscribers.filter((u) => canUserAccessAnnouncement(u, announcement));
+}
+
+// ===== Overview & Dashboard Stats =====
+router.get('/overview', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const [users, groups, announcements, reads, settings] = await Promise.all([
+      store.listUsers(),
+      store.listGroups(),
+      store.listAnnouncements(),
+      store.listAllReads(),
+      store.getSettings()
+    ]);
+
+    const subscribers = users.filter((u) => u.role === 'subscriber');
+    const approvedCount = subscribers.filter((u) => u.status === 'approved').length;
+    const pendingUsers = subscribers
+      .filter((u) => u.status === 'pending')
+      .map(sanitizeUserForAdmin);
+    const suspendedCount = subscribers.filter((u) => u.status === 'suspended').length;
+    const totalAttachments = announcements.reduce((sum, a) => sum + (a.attachments || []).length, 0);
+
+    const readByAnn = new Map();
+    for (const r of reads) {
+      if (!readByAnn.has(r.announcement_id)) readByAnn.set(r.announcement_id, []);
+      readByAnn.get(r.announcement_id).push(r);
+    }
+
+    const recentAnnouncements = announcements.slice(0, 5).map((ann) => {
+      const targets = resolveTargetedSubscribers(ann, users);
+      const annReads = readByAnn.get(ann.id) || [];
+      return {
+        id: ann.id,
+        title: ann.title,
+        category: ann.category,
+        doc_number: ann.doc_number,
+        priority: ann.priority,
+        target_type: ann.target_type,
+        attachments_count: (ann.attachments || []).length,
+        target_count: targets.length,
+        read_count: annReads.filter((r) => r.read_at).length,
+        download_count: annReads.filter((r) => r.downloaded_at).length,
+        created_at: ann.created_at
+      };
+    });
+
+    res.json({
+      firebase: getFirebaseStatus(),
+      smtp_enabled: Boolean(settings.smtp_enabled),
+      stats: {
+        approved_subscribers: approvedCount,
+        pending_subscribers: pendingUsers.length,
+        suspended_subscribers: suspendedCount,
+        groups_count: groups.length,
+        announcements_count: announcements.length,
+        attachments_count: totalAttachments
+      },
+      pending_users: pendingUsers.slice(0, 10),
+      recent_announcements: recentAnnouncements
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Subscribers Management =====
+router.get('/users', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const users = await store.listUsers();
+    const subscribers = users
+      .filter((u) => u.role === 'subscriber')
+      .map(sanitizeUserForAdmin);
+    res.json({ users: subscribers });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/users', async (req, res, next) => {
+  try {
+    const full_name = String(req.body.full_name || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const phone = String(req.body.phone || '').trim();
+    const department_note = String(req.body.department_note || '').trim();
+    const password = String(req.body.password || '');
+    const group_ids = Array.isArray(req.body.group_ids) ? req.body.group_ids.map(String) : [];
+
+    if (full_name.length < 2) {
+      return res.status(400).json({ error: 'يرجى إدخال الاسم الكامل للمشترك.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' });
+    }
+
+    const store = getStore();
+    const existing = await store.getUserByEmail(email);
+    if (existing) {
+      return res.status(409).json({ error: 'يوجد حساب مسجّل بهذا البريد الإلكتروني مسبقاً.' });
+    }
+
+    const password_hash = await bcrypt.hash(password, 10);
+    const created = await store.createUser({
+      full_name,
+      email,
+      phone,
+      department_note,
+      password_hash,
+      role: 'subscriber',
+      status: 'approved',
+      group_ids
+    });
+
+    // Optional approval/welcome email (awaited so it completes reliably on Vercel Serverless)
+    await sendAccountApprovedEmail(created).catch(() => {});
+
+    res.status(201).json({
+      message: 'تمت إضافة المشترك وتفعيل حسابه بنجاح.',
+      user: sanitizeUserForAdmin(created)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/users/:id', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const target = await store.getUserById(req.params.id);
+    if (!target || target.role === 'admin') {
+      return res.status(404).json({ error: 'المشترك غير موجود.' });
+    }
+
+    const patch = {};
+    if (req.body.full_name !== undefined) {
+      const name = String(req.body.full_name).trim();
+      if (name.length < 2) return res.status(400).json({ error: 'الاسم الكامل قصير جداً.' });
+      patch.full_name = name;
+    }
+    if (req.body.phone !== undefined) patch.phone = String(req.body.phone).trim();
+    if (req.body.department_note !== undefined) patch.department_note = String(req.body.department_note).trim();
+    if (Array.isArray(req.body.group_ids)) {
+      patch.group_ids = req.body.group_ids.map(String);
+    }
+
+    let newlyApproved = false;
+    if (req.body.status !== undefined) {
+      if (!['pending', 'approved', 'suspended'].includes(req.body.status)) {
+        return res.status(400).json({ error: 'حالة الحساب غير صالحة.' });
+      }
+      patch.status = req.body.status;
+      if (req.body.status === 'approved' && target.status !== 'approved') {
+        patch.approved_at = new Date().toISOString();
+        newlyApproved = true;
+      }
+    }
+
+    if (req.body.new_password) {
+      const pw = String(req.body.new_password);
+      if (pw.length < 6) {
+        return res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.' });
+      }
+      patch.password_hash = await bcrypt.hash(pw, 10);
+    }
+
+    const updated = await store.updateUser(target.id, patch);
+
+    if (patch.status === 'suspended') {
+      await store.deleteUserSessions(target.id);
+    }
+
+    if (newlyApproved) {
+      await sendAccountApprovedEmail(updated).catch(() => {});
+    }
+
+    res.json({
+      message: 'تم تحديث بيانات المشترك بنجاح.',
+      user: sanitizeUserForAdmin(updated)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/users/:id', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const target = await store.getUserById(req.params.id);
+    if (!target || target.role === 'admin') {
+      return res.status(404).json({ error: 'المشترك غير موجود.' });
+    }
+    await store.deleteUser(target.id);
+    res.json({ message: 'تم حذف المشترك بنجاح.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Secret Groups (Admin-only visibility) =====
+router.get('/groups', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const [groups, users] = await Promise.all([store.listGroups(), store.listUsers()]);
+    const subscribers = users.filter((u) => u.role === 'subscriber');
+
+    const enriched = groups.map((g) => {
+      const members = subscribers.filter((u) => (u.group_ids || []).includes(g.id));
+      return {
+        ...g,
+        member_count: members.length,
+        member_ids: members.map((m) => m.id)
+      };
+    });
+    res.json({ groups: enriched });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/groups', async (req, res, next) => {
+  try {
+    const name = String(req.body.name || '').trim();
+    const description = String(req.body.description || '').trim();
+    if (name.length < 2) {
+      return res.status(400).json({ error: 'يرجى إدخال اسم القسم أو المجموعة السرية.' });
+    }
+    const store = getStore();
+    const group = await store.createGroup({ name, description });
+    res.status(201).json({ group: { ...group, member_count: 0, member_ids: [] } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/groups/:id', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const group = await store.getGroupById(req.params.id);
+    if (!group) return res.status(404).json({ error: 'المجموعة غير موجودة.' });
+
+    const patch = {};
+    if (req.body.name !== undefined) {
+      const name = String(req.body.name).trim();
+      if (name.length < 2) return res.status(400).json({ error: 'اسم المجموعة قصير جداً.' });
+      patch.name = name;
+    }
+    if (req.body.description !== undefined) patch.description = String(req.body.description).trim();
+
+    const updated = await store.updateGroup(group.id, patch);
+
+    // Optional member list sync
+    if (Array.isArray(req.body.member_ids)) {
+      const desired = new Set(req.body.member_ids.map(String));
+      const users = await store.listUsers();
+      const subscribers = users.filter((u) => u.role === 'subscriber');
+      await Promise.all(
+        subscribers.map(async (u) => {
+          const has = (u.group_ids || []).includes(group.id);
+          const shouldHave = desired.has(u.id);
+          if (has !== shouldHave) {
+            const nextGroups = shouldHave
+              ? [...(u.group_ids || []), group.id]
+              : (u.group_ids || []).filter((gid) => gid !== group.id);
+            await store.updateUser(u.id, { group_ids: nextGroups });
+          }
+        })
+      );
+    }
+
+    res.json({ group: updated, message: 'تم تحديث المجموعة السرية بنجاح.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/groups/:id', async (req, res, next) => {
+  try {
+    const store = getStore();
+    await store.deleteGroup(req.params.id);
+    res.json({ message: 'تم حذف المجموعة بنجاح.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Announcements & Official Documents =====
+router.get('/announcements', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const [announcements, users, groups, reads, notifs] = await Promise.all([
+      store.listAnnouncements(),
+      store.listUsers(),
+      store.listGroups(),
+      store.listAllReads(),
+      store.listRecentEmailLogs(2000)
+    ]);
+
+    const groupNameMap = new Map(groups.map((g) => [g.id, g.name]));
+    const userNameMap = new Map(users.map((u) => [u.id, u.full_name]));
+
+    const readsByAnn = new Map();
+    for (const r of reads) {
+      if (!readsByAnn.has(r.announcement_id)) readsByAnn.set(r.announcement_id, []);
+      readsByAnn.get(r.announcement_id).push(r);
+    }
+
+    const notifsByAnn = new Map();
+    for (const n of notifs) {
+      if (!n.announcement_id) continue;
+      if (!notifsByAnn.has(n.announcement_id)) notifsByAnn.set(n.announcement_id, []);
+      notifsByAnn.get(n.announcement_id).push(n);
+    }
+
+    const enriched = announcements.map((ann) => {
+      const targets = resolveTargetedSubscribers(ann, users);
+      const annReads = readsByAnn.get(ann.id) || [];
+      const annNotifs = notifsByAnn.get(ann.id) || [];
+
+      let target_summary = 'جميع المشتركين المعتمدين';
+      if (ann.target_type === 'groups') {
+        const names = (ann.target_group_ids || []).map((id) => groupNameMap.get(id) || 'مجموعة محذوفة');
+        target_summary = `مجموعات سرية: ${names.join('، ')}`;
+      } else if (ann.target_type === 'users') {
+        const names = (ann.target_user_ids || []).map((id) => userNameMap.get(id) || 'مشترك');
+        target_summary = `مشتركون محددون (${names.length}): ${names.slice(0, 3).join('، ')}${names.length > 3 ? '...' : ''}`;
+      }
+
+      return {
+        ...ann,
+        target_summary,
+        stats: {
+          targeted: targets.length,
+          read: annReads.filter((r) => r.read_at).length,
+          downloaded: annReads.filter((r) => r.downloaded_at).length,
+          emails_sent: annNotifs.filter((n) => n.email_status === 'sent').length,
+          emails_simulated: annNotifs.filter((n) => n.email_status === 'simulated').length,
+          emails_failed: annNotifs.filter((n) => n.email_status === 'failed').length
+        }
+      };
+    });
+
+    res.json({ announcements: enriched });
+  } catch (err) {
+    next(err);
+  }
+});
+
+function parseIdList(val) {
+  if (!val) return [];
+  if (Array.isArray(val)) return val.map(String).filter(Boolean);
+  try {
+    const parsed = JSON.parse(String(val));
+    if (Array.isArray(parsed)) return parsed.map(String).filter(Boolean);
+  } catch {
+    // comma-separated fallback
+  }
+  return String(val)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+router.post('/announcements', upload.array('attachments', 10), async (req, res, next) => {
+  try {
+    const title = String(req.body.title || '').trim();
+    const body = String(req.body.body || '').trim();
+    const category = String(req.body.category || 'تبليغ عام').trim();
+    const doc_number = String(req.body.doc_number || '').trim();
+    const doc_date = String(req.body.doc_date || '').trim();
+    const issuer = String(req.body.issuer || '').trim();
+    const priority = ['normal', 'important', 'urgent'].includes(req.body.priority)
+      ? req.body.priority
+      : 'normal';
+    const target_type = ['all', 'groups', 'users'].includes(req.body.target_type)
+      ? req.body.target_type
+      : 'all';
+    const target_group_ids = target_type === 'groups' ? parseIdList(req.body.target_group_ids) : [];
+    const target_user_ids = target_type === 'users' ? parseIdList(req.body.target_user_ids) : [];
+    const sendEmail = String(req.body.send_email ?? 'true') !== 'false';
+
+    if (title.length < 3) {
+      return res.status(400).json({ error: 'يرجى إدخال عنوان التبليغ أو الكتاب الرسمي.' });
+    }
+    if (!body && (!req.files || req.files.length === 0)) {
+      return res.status(400).json({ error: 'يرجى كتابة نص التبليغ أو إرفاق الكتاب الرسمي.' });
+    }
+    if (target_type === 'groups' && target_group_ids.length === 0) {
+      return res.status(400).json({ error: 'يرجى اختيار مجموعة سرية واحدة على الأقل.' });
+    }
+    if (target_type === 'users' && target_user_ids.length === 0) {
+      return res.status(400).json({ error: 'يرجى اختيار مشترك واحد على الأقل.' });
+    }
+
+    // Upload attachments to Firebase Storage (or private local disk)
+    const attachments = [];
+    for (const file of req.files || []) {
+      const saved = await saveAttachmentFile(file);
+      attachments.push(saved);
+    }
+
+    const store = getStore();
+    const announcement = await store.createAnnouncement({
+      title,
+      body,
+      category,
+      doc_number,
+      doc_date,
+      issuer,
+      priority,
+      target_type,
+      target_group_ids,
+      target_user_ids,
+      attachments,
+      created_by: req.user.id
+    });
+
+    // Resolve exact deduplicated list of authorized approved subscribers
+    const allUsers = await store.listUsers();
+    const recipients = resolveTargetedSubscribers(announcement, allUsers);
+
+    // Create isolated per-user notifications, push real-time SSE, and send 1-to-1 emails
+    const createdNotifs = [];
+    for (const recipient of recipients) {
+      const notif = await store.createNotification({
+        user_id: recipient.id,
+        announcement_id: announcement.id,
+        title: `${category}: ${title}`,
+        message: doc_number ? `كتاب رقم ${doc_number}` : body.slice(0, 120),
+        email_status: sendEmail ? 'pending' : 'skipped',
+        recipient_email: recipient.email,
+        recipient_name: recipient.full_name
+      });
+      createdNotifs.push({ notif, recipient });
+
+      // Live in-app notification for online subscriber ONLY
+      pushEventToUser(recipient.id, 'new_announcement', {
+        id: announcement.id,
+        title: announcement.title,
+        category: announcement.category,
+        priority: announcement.priority,
+        doc_number: announcement.doc_number,
+        created_at: announcement.created_at
+      });
+    }
+
+    // Dispatch strictly individual 1-to-1 emails BEFORE ending the response
+    // (critical on Vercel Serverless where post-response timers are terminated!)
+    const emailSummary = { sent: 0, simulated: 0, failed: 0 };
+    if (sendEmail && createdNotifs.length > 0) {
+      const BATCH_SIZE = 8;
+      for (let i = 0; i < createdNotifs.length; i += BATCH_SIZE) {
+        const batch = createdNotifs.slice(i, i + BATCH_SIZE);
+        const results = await Promise.allSettled(
+          batch.map(({ notif, recipient }) =>
+            sendIndividualAnnouncementEmail({
+              recipient,
+              announcement,
+              notificationId: notif.id
+            })
+          )
+        );
+        for (const r of results) {
+          const st = r.status === 'fulfilled' ? r.value?.status : 'failed';
+          if (st === 'sent') emailSummary.sent += 1;
+          else if (st === 'simulated') emailSummary.simulated += 1;
+          else emailSummary.failed += 1;
+        }
+      }
+    }
+
+    res.status(201).json({
+      message: `تم نشر التبليغ بنجاح وإرسال الإشعارات الفردية إلى (${recipients.length}) مشترك.`,
+      announcement,
+      recipient_count: recipients.length,
+      email_summary: emailSummary
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin-only Read & Download Receipts + Email Status per announcement
+router.get('/announcements/:id/receipts', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const ann = await store.getAnnouncementById(req.params.id);
+    if (!ann) return res.status(404).json({ error: 'التبليغ غير موجود.' });
+
+    const [users, reads, notifs] = await Promise.all([
+      store.listUsers(),
+      store.listReadsForAnnouncement(ann.id),
+      store.listNotificationsForAnnouncement(ann.id)
+    ]);
+
+    const recipients = resolveTargetedSubscribers(ann, users);
+    const readMap = new Map(reads.map((r) => [r.user_id, r]));
+    const notifMap = new Map(notifs.map((n) => [n.user_id, n]));
+
+    const rows = recipients.map((u) => {
+      const r = readMap.get(u.id);
+      const n = notifMap.get(u.id);
+      return {
+        user_id: u.id,
+        full_name: u.full_name,
+        email: u.email,
+        phone: u.phone || '',
+        read_at: r ? r.read_at : null,
+        downloaded_at: r ? r.downloaded_at : null,
+        notification_id: n ? n.id : null,
+        email_status: n ? n.email_status : 'none',
+        email_error: n ? n.email_error : null
+      };
+    });
+
+    res.json({
+      announcement: {
+        id: ann.id,
+        title: ann.title,
+        doc_number: ann.doc_number,
+        created_at: ann.created_at,
+        attachments_count: (ann.attachments || []).length
+      },
+      receipts: rows
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/notifications/:id/resend', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const notif = await store.getNotificationById(req.params.id);
+    if (!notif) return res.status(404).json({ error: 'الإشعار غير موجود.' });
+
+    const [recipient, announcement] = await Promise.all([
+      store.getUserById(notif.user_id),
+      store.getAnnouncementById(notif.announcement_id)
+    ]);
+    if (!recipient || !announcement) {
+      return res.status(404).json({ error: 'تعذر العثور على المشترك أو التبليغ.' });
+    }
+
+    const result = await sendIndividualAnnouncementEmail({
+      recipient,
+      announcement,
+      notificationId: notif.id
+    });
+
+    res.json({
+      message: result.status === 'sent'
+        ? 'تمت إعادة إرسال الإشعار البريدي بنجاح.'
+        : result.status === 'simulated'
+          ? 'تم تسجيل الإشعار (بريد SMTP غير مفعّل بعد).'
+          : `فشل الإرسال: ${result.error}`,
+      result
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/announcements/:id', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const ann = await store.getAnnouncementById(req.params.id);
+    if (!ann) return res.status(404).json({ error: 'التبليغ غير موجود.' });
+
+    for (const att of ann.attachments || []) {
+      await deleteAttachmentFile(att);
+    }
+    await store.deleteAnnouncement(ann.id);
+    res.json({ message: 'تم حذف التبليغ وجميع مرفقاته بنجاح.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Email Logs & Settings =====
+router.get('/email-logs', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const logs = await store.listRecentEmailLogs(120);
+    res.json({ logs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/settings', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const settings = await store.getSettings();
+    res.json({
+      settings: {
+        ...settings,
+        smtp_pass: settings.smtp_pass ? '••••••••' : '',
+        has_smtp_pass: Boolean(settings.smtp_pass)
+      },
+      firebase: getFirebaseStatus()
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/settings', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const current = await store.getSettings();
+    const patch = {
+      site_name: String(req.body.site_name || current.site_name).trim(),
+      site_subtitle: String(req.body.site_subtitle || current.site_subtitle).trim(),
+      allow_self_registration: Boolean(req.body.allow_self_registration),
+      site_url: String(req.body.site_url || current.site_url).trim(),
+      smtp_enabled: Boolean(req.body.smtp_enabled),
+      smtp_host: String(req.body.smtp_host || '').trim(),
+      smtp_port: Number(req.body.smtp_port || 587),
+      smtp_secure: Boolean(req.body.smtp_secure),
+      smtp_user: String(req.body.smtp_user || '').trim(),
+      smtp_from_name: String(req.body.smtp_from_name || '').trim(),
+      smtp_from_email: String(req.body.smtp_from_email || '').trim()
+    };
+
+    // Only overwrite smtp_pass if admin typed a new password (not the masked placeholder)
+    if (req.body.smtp_pass && req.body.smtp_pass !== '••••••••') {
+      patch.smtp_pass = String(req.body.smtp_pass);
+    }
+
+    const updated = await store.updateSettings(patch);
+    res.json({
+      message: 'تم حفظ الإعدادات بنجاح.',
+      settings: {
+        ...updated,
+        smtp_pass: updated.smtp_pass ? '••••••••' : '',
+        has_smtp_pass: Boolean(updated.smtp_pass)
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/settings/test-email', async (req, res, next) => {
+  try {
+    const email = String(req.body.email || req.user.email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح للاختبار.' });
+    }
+    await sendTestEmail(email);
+    res.json({ message: `تم إرسال رسالة الاختبار بنجاح إلى ${email}` });
+  } catch (err) {
+    res.status(400).json({ error: `تعذر إرسال رسالة الاختبار: ${err.message}` });
+  }
+});
+
+module.exports = router;

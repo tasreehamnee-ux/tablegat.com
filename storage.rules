@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// قواعد أمان Firebase Storage للكتب الرسمية والمرفقات
+// يمنع الوصول العام المباشر لأي ملف، ويتم التنزيل حصراً بعد التحقق من الصلاحية عبر الخادم.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

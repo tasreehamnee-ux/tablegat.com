@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// قواعد أمان Firebase Cloud Firestore
+// جميع العمليات تتم حصراً عبر خادم البوابة الموثوق (Firebase Admin SDK)
+// لضمان العزل التام بين المشتركين وعدم قدرة أي شخص على الاستعلام عن مشتركين آخرين.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

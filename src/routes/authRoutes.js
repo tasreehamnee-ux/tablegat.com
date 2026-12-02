@@ -1,0 +1,175 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const rateLimit = require('express-rate-limit');
+const { getStore } = require('../db');
+const {
+  setSessionCookie,
+  clearSessionCookie,
+  requireAuth,
+  sanitizeUserForSelf
+} = require('../auth');
+
+const router = express.Router();
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'محاولات كثيرة جداً، يرجى الانتظار قليلاً ثم المحاولة مجدداً.' }
+});
+
+router.get('/public/config', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const settings = await store.getSettings();
+    res.json({
+      site_name: settings.site_name,
+      site_subtitle: settings.site_subtitle,
+      allow_self_registration: Boolean(settings.allow_self_registration),
+      realtime_mode: process.env.VERCEL ? 'poll' : 'sse',
+      max_upload_mb: process.env.VERCEL ? 4 : 25
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/auth/register', authLimiter, async (req, res, next) => {
+  try {
+    const store = getStore();
+    const settings = await store.getSettings();
+    if (!settings.allow_self_registration) {
+      return res.status(403).json({
+        error: 'التسجيل الذاتي مغلق حالياً. يتم إضافة المشتركين عن طريق الأدمن فقط.'
+      });
+    }
+
+    const full_name = String(req.body.full_name || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const phone = String(req.body.phone || '').trim();
+    const department_note = String(req.body.department_note || '').trim();
+    const password = String(req.body.password || '');
+
+    if (full_name.length < 2) {
+      return res.status(400).json({ error: 'يرجى إدخال الاسم الكامل بشكل صحيح.' });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' });
+    }
+
+    const existing = await store.getUserByEmail(email);
+    if (existing) {
+      return res.status(409).json({ error: 'هذا البريد الإلكتروني مسجّل مسبقاً.' });
+    }
+
+    const password_hash = await bcrypt.hash(password, 10);
+    const user = await store.createUser({
+      full_name,
+      email,
+      phone,
+      department_note,
+      password_hash,
+      role: 'subscriber',
+      status: 'pending',
+      group_ids: []
+    });
+
+    const session = await store.createSession(user.id);
+    setSessionCookie(res, session.token);
+
+    res.status(201).json({
+      message: 'تم إرسال طلب الانضمام بنجاح. حسابك الآن بانتظار موافقة الأدمن.',
+      user: sanitizeUserForSelf(user)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/auth/login', authLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+
+    if (!email || !password) {
+      return res.status(400).json({ error: 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' });
+    }
+
+    const store = getStore();
+    const user = await store.getUserByEmail(email);
+    if (!user) {
+      return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' });
+    }
+
+    const valid = await bcrypt.compare(password, user.password_hash);
+    if (!valid) {
+      return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' });
+    }
+
+    if (user.status === 'suspended') {
+      return res.status(403).json({
+        error: 'تم تعليق هذا الحساب من قبل الإدارة. يرجى التواصل مع الأدمن.'
+      });
+    }
+
+    await store.updateUser(user.id, { last_login_at: new Date().toISOString() });
+    const session = await store.createSession(user.id);
+    setSessionCookie(res, session.token);
+
+    res.json({
+      user: sanitizeUserForSelf(user)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/auth/logout', async (req, res, next) => {
+  try {
+    if (req.sessionToken) {
+      const store = getStore();
+      await store.deleteSession(req.sessionToken);
+    }
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/auth/me', async (req, res) => {
+  if (!req.user) {
+    return res.json({ user: null });
+  }
+  return res.json({ user: sanitizeUserForSelf(req.user) });
+});
+
+router.post('/auth/change-password', requireAuth, async (req, res, next) => {
+  try {
+    const current_password = String(req.body.current_password || '');
+    const new_password = String(req.body.new_password || '');
+
+    if (new_password.length < 6) {
+      return res.status(400).json({ error: 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.' });
+    }
+
+    const valid = await bcrypt.compare(current_password, req.user.password_hash);
+    if (!valid) {
+      return res.status(400).json({ error: 'كلمة المرور الحالية غير صحيحة.' });
+    }
+
+    const store = getStore();
+    const password_hash = await bcrypt.hash(new_password, 10);
+    await store.updateUser(req.user.id, { password_hash });
+
+    res.json({ message: 'تم تحديث كلمة المرور بنجاح.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;
