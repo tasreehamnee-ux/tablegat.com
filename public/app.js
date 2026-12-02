@@ -370,14 +370,14 @@
 
           <div class="auth-body">
             ${tab === 'login' ? `
-              <form id="login-form">
+              <form id="login-form" autocomplete="off">
                 <div class="form-group">
                   <label class="form-label">البريد الإلكتروني</label>
-                  <input type="email" name="email" class="form-control" required placeholder="example@domain.com" autocomplete="email" />
+                  <input type="email" name="email" class="form-control" required placeholder="أدخل البريد الإلكتروني" autocomplete="off" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">كلمة المرور</label>
-                  <input type="password" name="password" class="form-control" required placeholder="••••••••" autocomplete="current-password" />
+                  <input type="password" name="password" class="form-control" required placeholder="أدخل كلمة المرور" autocomplete="new-password" />
                 </div>
                 <button type="submit" class="btn btn-primary btn-block">دخول إلى البوابة</button>
               </form>
