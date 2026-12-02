@@ -35,6 +35,26 @@ function createApp() {
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser(process.env.SESSION_SECRET || 'dev-session-secret'));
 
+  // Lightweight health check (runs before DB init, exposes zero secrets)
+  app.get('/api/health', (req, res) => {
+    res.json({
+      ok: true,
+      vercel: Boolean(process.env.VERCEL),
+      node: process.version,
+      env_check: {
+        FIREBASE_PROJECT_ID: Boolean(process.env.FIREBASE_PROJECT_ID),
+        FIREBASE_WEB_API_KEY: Boolean(process.env.FIREBASE_WEB_API_KEY),
+        FIREBASE_SERVER_EMAIL: Boolean(process.env.FIREBASE_SERVER_EMAIL),
+        FIREBASE_SERVER_PASSWORD: Boolean(process.env.FIREBASE_SERVER_PASSWORD),
+        SERVICE_ACCOUNT: Boolean(
+          process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+          process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 ||
+          (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY)
+        )
+      }
+    });
+  });
+
   // Ensure Firebase / DB is initialized cleanly on every serverless cold start
   app.use('/api', async (req, res, next) => {
     try {
