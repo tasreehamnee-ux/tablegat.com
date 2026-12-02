@@ -307,10 +307,9 @@
       <div class="auth-wrapper">
         <div class="auth-card">
           <div class="auth-hero">
-            <div class="auth-emblem">📜</div>
-            <h1>${esc(state.config.site_name)}</h1>
+                        <h1>${esc(state.config.site_name)}</h1>
             <p>${esc(state.config.site_subtitle)}</p>
-            <div class="privacy-pill-auth">🔒 خصوصية تامة — لا أحد يعلم بالمشتركين الآخرين</div>
+            <div class="privacy-pill-auth">خصوصية تامة — لا أحد يعلم بالمشتركين الآخرين</div>
           </div>
 
           ${canReg ? `
@@ -439,13 +438,11 @@
       <div class="auth-wrapper">
         <div class="auth-card pending-card">
           <div class="auth-hero">
-            <div class="auth-emblem">⏳</div>
-            <h1>طلبك قيد المراجعة</h1>
+                        <h1>طلبك قيد المراجعة</h1>
             <p>${esc(state.config.site_name)}</p>
           </div>
           <div class="auth-body">
-            <div class="pending-icon">🔐</div>
-            <h2 style="margin:0 0 10px;font-size:19px;">مرحباً ${esc(state.user.full_name)}</h2>
+                        <h2 style="margin:0 0 10px;font-size:19px;">مرحباً ${esc(state.user.full_name)}</h2>
             <p style="color:var(--slate-500);margin:0 0 18px;font-size:14.5px;">
               تم استلام طلب انضمامك بالبريد الإلكتروني <strong>${esc(state.user.email)}</strong> وهو الآن بانتظار موافقة مدير النظام.
               فور الموافقة سيصلك إشعار عبر البريد الإلكتروني وتتمكن من رؤية التبليغات وتنزيل الكتب الرسمية الخاصة بك.
@@ -501,18 +498,17 @@
       <header class="topbar">
         <div class="topbar-inner">
           <div class="brand">
-            <div class="brand-icon">📜</div>
-            <div>
+                        <div>
               <div class="brand-title">${esc(state.config.site_name)}</div>
               <div class="brand-sub">مرحباً، ${esc(state.user.full_name)}</div>
             </div>
           </div>
           <div class="topbar-actions">
             <button type="button" class="topbar-btn bell-btn" id="btn-toggle-notifs" title="الإشعارات">
-              🔔 الإشعارات
+              الإشعارات
               ${state.unreadNotifCount > 0 ? `<span class="bell-badge">${state.unreadNotifCount}</span>` : ''}
             </button>
-            <button type="button" class="topbar-btn" id="btn-change-pw">🔑 كلمة المرور</button>
+            <button type="button" class="topbar-btn" id="btn-change-pw">كلمة المرور</button>
             <button type="button" class="topbar-btn" id="btn-logout">خروج</button>
 
             ${state.notifDropdownOpen ? renderNotifDropdown() : ''}
@@ -522,8 +518,7 @@
 
       <main class="portal-container">
         <div class="privacy-banner">
-          <span style="font-size:20px;">🛡️</span>
-          <div>
+                    <div>
             <strong>خصوصية وسرية تامة:</strong> التبليغات والكتب الرسمية المعروضة هنا خاصة بحسابك فقط، ولا يمكن لأي مشترك آخر معرفة وجودك أو الاطلاع على بياناتك.
           </div>
         </div>
@@ -536,7 +531,7 @@
             <input type="checkbox" id="sub-unread-only" ${state.subUnreadOnly ? 'checked' : ''} />
             غير المقروءة فقط
           </label>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-sub">🔄 تحديث</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-sub">تحديث</button>
         </div>
 
         <div class="category-pills">
@@ -547,8 +542,7 @@
 
         ${filtered.length === 0 ? `
           <div class="card empty-state">
-            <div class="empty-state-icon">📭</div>
-            <h3 style="margin:0 0 6px;">لا توجد تبليغات مطابقة حالياً</h3>
+                        <h3 style="margin:0 0 6px;">لا توجد تبليغات مطابقة حالياً</h3>
             <p style="margin:0;font-size:14px;">عند نشر أي تبليغ أو كتاب رسمي جديد سيصلك إشعار فوري هنا وعلى بريدك الإلكتروني.</p>
           </div>
         ` : `
@@ -601,20 +595,20 @@
 
         ${(ann.doc_number || ann.doc_date || ann.issuer) ? `
         <div class="ann-meta-row">
-          ${ann.doc_number ? `<span>📄 <strong>رقم الكتاب:</strong> ${esc(ann.doc_number)}</span>` : ''}
-          ${ann.doc_date ? `<span>📅 <strong>التاريخ:</strong> ${esc(ann.doc_date)}</span>` : ''}
-          ${ann.issuer ? `<span>🏛️ <strong>الجهة:</strong> ${esc(ann.issuer)}</span>` : ''}
+          ${ann.doc_number ? `<span><strong>رقم الكتاب:</strong> ${esc(ann.doc_number)}</span>` : ''}
+          ${ann.doc_date ? `<span><strong>التاريخ:</strong> ${esc(ann.doc_date)}</span>` : ''}
+          ${ann.issuer ? `<span><strong>الجهة:</strong> ${esc(ann.issuer)}</span>` : ''}
         </div>` : ''}
 
         ${ann.body ? `<p class="ann-excerpt">${esc(ann.body)}</p>` : ''}
 
         <div class="ann-footer">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            ${attCount > 0 ? `<span class="badge badge-navy">📎 ${attCount} كتاب / مرفق رسمي</span>` : '<span style="font-size:12.5px;color:var(--slate-500);">بدون مرفقات</span>'}
+            ${attCount > 0 ? `<span class="badge badge-navy">${attCount} كتاب / مرفق رسمي</span>` : '<span style="font-size:12.5px;color:var(--slate-500);">بدون مرفقات</span>'}
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${attCount === 1 ? `
-              <a class="btn btn-emerald btn-sm" href="/api/attachments/${esc(ann.attachments[0].id)}/download">⬇ تنزيل الكتاب الرسمي</a>
+              <a class="btn btn-emerald btn-sm" href="/api/attachments/${esc(ann.attachments[0].id)}/download">تنزيل الكتاب الرسمي</a>
             ` : ''}
             <button type="button" class="btn btn-primary btn-sm" data-view-ann="${esc(ann.id)}">
               ${attCount > 0 ? 'عرض التبليغ والمرفقات' : 'عرض التفاصيل'}
@@ -708,7 +702,7 @@
 
       openModal(`
         <div class="modal-header">
-          <h3>📜 تفاصيل التبليغ والكتاب الرسمي</h3>
+          <h3>تفاصيل التبليغ والكتاب الرسمي</h3>
           <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
         </div>
         <div class="modal-body">
@@ -736,7 +730,7 @@
 
           ${attachments.length > 0 ? `
             <div>
-              <h4 style="margin:0 0 10px;font-size:15px;color:var(--navy-900);">📎 الكتب الرسمية والمرفقات (${attachments.length})</h4>
+              <h4 style="margin:0 0 10px;font-size:15px;color:var(--navy-900);">الكتب الرسمية والمرفقات (${attachments.length})</h4>
               ${attachments.map((att) => {
                 const canPreview = String(att.mime_type || '').includes('pdf') || String(att.mime_type || '').startsWith('image/');
                 return `
@@ -746,8 +740,8 @@
                       <div style="font-size:12px;color:var(--slate-500);">${formatSize(att.size_bytes)}</div>
                     </div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                      ${canPreview ? `<a class="btn btn-outline btn-sm" href="/api/attachments/${esc(att.id)}/preview" target="_blank" rel="noopener">👁 معاينة</a>` : ''}
-                      <a class="btn btn-emerald btn-sm" href="/api/attachments/${esc(att.id)}/download">⬇ تنزيل الكتاب</a>
+                      ${canPreview ? `<a class="btn btn-outline btn-sm" href="/api/attachments/${esc(att.id)}/preview" target="_blank" rel="noopener">معاينة</a>` : ''}
+                      <a class="btn btn-emerald btn-sm" href="/api/attachments/${esc(att.id)}/download">تنزيل الكتاب</a>
                     </div>
                   </div>
                 `;
@@ -756,7 +750,7 @@
           ` : ''}
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-outline" id="btn-print-official">🖨 طباعة التبليغ</button>
+          <button type="button" class="btn btn-outline" id="btn-print-official">طباعة التبليغ</button>
           <button type="button" class="btn btn-primary" data-close-modal>إغلاق</button>
         </div>
       `);
@@ -777,14 +771,13 @@
       <header class="topbar">
         <div class="topbar-inner">
           <div class="brand">
-            <div class="brand-icon">🛡️</div>
-            <div>
+                        <div>
               <div class="brand-title">لوحة تحكم الأدمن — ${esc(state.config.site_name)}</div>
               <div class="brand-sub">إدارة المشتركين والتبليغات بسرية تامة</div>
             </div>
           </div>
           <div class="topbar-actions">
-            <button type="button" class="topbar-btn" id="btn-change-pw">🔑 كلمة المرور</button>
+            <button type="button" class="topbar-btn" id="btn-change-pw">كلمة المرور</button>
             <button type="button" class="topbar-btn" id="btn-logout">خروج</button>
           </div>
         </div>
@@ -793,23 +786,23 @@
       <div class="admin-shell">
         <aside class="admin-sidebar">
           <button type="button" class="nav-item ${state.adminTab === 'overview' ? 'active' : ''}" data-admin-tab="overview">
-            <span>📊 نظرة عامة</span>
+            <span>نظرة عامة</span>
           </button>
           <button type="button" class="nav-item ${state.adminTab === 'publish' ? 'active' : ''}" data-admin-tab="publish">
-            <span>📢 نشر تبليغ / كتاب رسمي</span>
+            <span>نشر تبليغ / كتاب رسمي</span>
           </button>
           <button type="button" class="nav-item ${state.adminTab === 'announcements' ? 'active' : ''}" data-admin-tab="announcements">
-            <span>📜 التبليغات والمتابعة</span>
+            <span>التبليغات والمتابعة</span>
           </button>
           <button type="button" class="nav-item ${state.adminTab === 'subscribers' ? 'active' : ''}" data-admin-tab="subscribers">
-            <span>👥 المشتركون والطلبات</span>
+            <span>المشتركون والطلبات</span>
             ${pendingCount > 0 ? `<span class="nav-count">${pendingCount}</span>` : ''}
           </button>
           <button type="button" class="nav-item ${state.adminTab === 'groups' ? 'active' : ''}" data-admin-tab="groups">
-            <span>🗂️ المجموعات السرية</span>
+            <span>المجموعات السرية</span>
           </button>
           <button type="button" class="nav-item ${state.adminTab === 'settings' ? 'active' : ''}" data-admin-tab="settings">
-            <span>⚙️ الإعدادات والبريد</span>
+            <span>الإعدادات والبريد</span>
           </button>
         </aside>
 
@@ -858,7 +851,7 @@
       <div style="display:grid;grid-template-columns:1fr;gap:18px;">
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title">⏳ طلبات الانضمام بانتظار الموافقة (${(ov.pending_users || []).length})</h3>
+            <h3 class="card-title">طلبات الانضمام بانتظار الموافقة (${(ov.pending_users || []).length})</h3>
             <button type="button" class="btn btn-primary btn-sm" id="btn-open-add-user">+ إضافة مشترك يدوياً</button>
           </div>
           <div class="card-body">
@@ -900,7 +893,7 @@
 
         <div class="card">
           <div class="card-header">
-            <h3 class="card-title">📜 آخر التبليغات المنشورة</h3>
+            <h3 class="card-title">آخر التبليغات المنشورة</h3>
             <button type="button" class="btn btn-primary btn-sm" data-admin-tab="publish">+ نشر تبليغ جديد</button>
           </div>
           <div class="card-body">
@@ -947,8 +940,7 @@
     return `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">📢 نشر تبليغ أو كتاب رسمي جديد</h3>
-          <span class="badge badge-emerald">🔒 يُرسل بشكل فردي بدون كشف أسماء المشتركين</span>
+          <h3 class="card-title">نشر تبليغ أو كتاب رسمي جديد</h3>
         </div>
         <div class="card-body">
           <form id="publish-form">
@@ -1047,8 +1039,7 @@
             <div class="form-group">
               <label class="form-label">إرفاق الكتب الرسمية (PDF، Word، Excel، صور — حتى 10 ملفات)</label>
               <div class="dropzone" id="publish-dropzone">
-                <div style="font-size:28px;margin-bottom:6px;">📎</div>
-                <div style="font-weight:700;">اضغط لاختيار ملفات الكتب الرسمية أو اسحبها وأفلتها هنا</div>
+                                <div style="font-weight:700;">اضغط لاختيار ملفات الكتب الرسمية أو اسحبها وأفلتها هنا</div>
                 <div class="form-hint">الحد الأقصى ${esc(state.config.max_upload_mb || 25)} ميجابايت لكل رفع — تُحفظ الكتب الرسمية بشكل آمن ولا يمكن الوصول إليها إلا للمصرح لهم</div>
                 <input type="file" id="publish-file-input" multiple class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.txt" />
               </div>
@@ -1056,7 +1047,7 @@
                 <div class="file-chip-list">
                   ${state.publishFiles.map((f, i) => `
                     <div class="file-chip">
-                      <span>📄 <strong>${esc(f.name)}</strong> (${formatSize(f.size)})</span>
+                      <span><strong>${esc(f.name)}</strong> (${formatSize(f.size)})</span>
                       <button type="button" class="btn btn-ghost btn-sm" data-remove-file="${i}">✕ إزالة</button>
                     </div>
                   `).join('')}
@@ -1071,7 +1062,7 @@
               </label>
             </div>
 
-            <button type="submit" class="btn btn-primary" style="min-width:220px;">🚀 نشر التبليغ وإرسال الإشعارات</button>
+            <button type="submit" class="btn btn-primary" style="min-width:220px;">نشر التبليغ وإرسال الإشعارات</button>
           </form>
         </div>
       </div>
@@ -1082,14 +1073,13 @@
     return `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">📜 جميع التبليغات والكتب الرسمية (${state.adminAnnouncements.length})</h3>
+          <h3 class="card-title">جميع التبليغات والكتب الرسمية (${state.adminAnnouncements.length})</h3>
           <button type="button" class="btn btn-primary btn-sm" data-admin-tab="publish">+ نشر تبليغ جديد</button>
         </div>
         <div class="card-body">
           ${state.adminAnnouncements.length === 0 ? `
             <div class="empty-state">
-              <div class="empty-state-icon">📭</div>
-              <p>لم يتم نشر أي تبليغات أو كتب رسمية بعد.</p>
+                            <p>لم يتم نشر أي تبليغات أو كتب رسمية بعد.</p>
             </div>
           ` : `
             <div class="table-wrap">
@@ -1123,7 +1113,7 @@
                         <td>
                           ${(a.attachments || []).length === 0 ? '—' : (a.attachments || []).map((att) => `
                             <div style="margin-bottom:4px;">
-                              <a href="/api/attachments/${esc(att.id)}/download" style="color:var(--navy-800);font-weight:700;text-decoration:none;">📎 ${esc(att.original_name)}</a>
+                              <a href="/api/attachments/${esc(att.id)}/download" style="color:var(--navy-800);font-weight:700;text-decoration:none;">${esc(att.original_name)}</a>
                             </div>
                           `).join('')}
                         </td>
@@ -1132,15 +1122,15 @@
                           <div style="margin-top:4px;"><span class="badge badge-navy">نزّل: ${s.downloaded || 0}</span></div>
                         </td>
                         <td style="font-size:12px;">
-                          ${s.emails_sent ? `<div style="color:var(--emerald-600);font-weight:700;">✔ أُرسل: ${s.emails_sent}</div>` : ''}
-                          ${s.emails_simulated ? `<div style="color:var(--amber-600);font-weight:700;">⏳ مسجّل: ${s.emails_simulated}</div>` : ''}
-                          ${s.emails_failed ? `<div style="color:var(--red-600);font-weight:700;">✖ فشل: ${s.emails_failed}</div>` : ''}
+                          ${s.emails_sent ? `<div style="color:var(--emerald-600);font-weight:700;">أُرسل: ${s.emails_sent}</div>` : ''}
+                          ${s.emails_simulated ? `<div style="color:var(--amber-600);font-weight:700;">مسجّل: ${s.emails_simulated}</div>` : ''}
+                          ${s.emails_failed ? `<div style="color:var(--red-600);font-weight:700;">فشل: ${s.emails_failed}</div>` : ''}
                           ${!s.emails_sent && !s.emails_simulated && !s.emails_failed ? '—' : ''}
                         </td>
                         <td style="white-space:nowrap;font-size:12.5px;">${formatDate(a.created_at)}</td>
                         <td>
                           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                            <button type="button" class="btn btn-outline btn-sm" data-open-receipts="${esc(a.id)}">📊 تقرير الاستلام</button>
+                            <button type="button" class="btn btn-outline btn-sm" data-open-receipts="${esc(a.id)}">تقرير الاستلام</button>
                             <button type="button" class="btn btn-danger btn-sm" data-delete-ann="${esc(a.id)}">حذف</button>
                           </div>
                         </td>
@@ -1172,7 +1162,7 @@
     return `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">👥 إدارة المشتركين وطلبات الانضمام (${state.adminUsers.length})</h3>
+          <h3 class="card-title">إدارة المشتركين وطلبات الانضمام (${state.adminUsers.length})</h3>
           <button type="button" class="btn btn-primary btn-sm" id="btn-open-add-user">+ إضافة مشترك يدوياً</button>
         </div>
         <div class="card-body">
@@ -1194,8 +1184,7 @@
 
           ${filtered.length === 0 ? `
             <div class="empty-state">
-              <div class="empty-state-icon">👤</div>
-              <p>لا يوجد مشتركون في هذا القسم حالياً.</p>
+                            <p>لا يوجد مشتركون في هذا القسم حالياً.</p>
             </div>
           ` : `
             <div class="table-wrap">
@@ -1221,7 +1210,7 @@
                           <div style="font-size:12.5px;color:var(--slate-500);">${esc(u.email)}</div>
                         </td>
                         <td style="font-size:12.5px;">
-                          ${u.phone ? `<div>📞 ${esc(u.phone)}</div>` : ''}
+                          ${u.phone ? `<div>${esc(u.phone)}</div>` : ''}
                           ${u.department_note ? `<div style="color:var(--slate-500);">${esc(u.department_note)}</div>` : ''}
                           ${!u.phone && !u.department_note ? '—' : ''}
                         </td>
@@ -1255,7 +1244,7 @@
     return `
       <div class="card" style="margin-bottom:18px;">
         <div class="card-header">
-          <h3 class="card-title">➕ إنشاء قسم أو مجموعة سرية جديدة</h3>
+          <h3 class="card-title">إنشاء قسم أو مجموعة سرية جديدة</h3>
         </div>
         <div class="card-body">
           <form id="create-group-form" class="form-grid-3" style="align-items:end;">
@@ -1276,14 +1265,13 @@
 
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">🗂️ المجموعات السرية الحالية (${state.adminGroups.length})</h3>
+          <h3 class="card-title">المجموعات السرية الحالية (${state.adminGroups.length})</h3>
           <span class="badge badge-emerald">لا يعلم أي عضو بأسماء أو وجود باقي الأعضاء في المجموعة</span>
         </div>
         <div class="card-body">
           ${state.adminGroups.length === 0 ? `
             <div class="empty-state">
-              <div class="empty-state-icon">🗂️</div>
-              <p>لم تقم بإنشاء أي مجموعات سرية بعد. تفيدك المجموعات في توجيه كتب رسمية لأقسام محددة دون علم الآخرين.</p>
+                            <p>لم تقم بإنشاء أي مجموعات سرية بعد. تفيدك المجموعات في توجيه كتب رسمية لأقسام محددة دون علم الآخرين.</p>
             </div>
           ` : `
             <div class="table-wrap">
@@ -1325,7 +1313,7 @@
     return `
       <div class="card" style="margin-bottom:18px;">
         <div class="card-header">
-          <h3 class="card-title">⚙️ إعدادات البوابة وإشعارات البريد الإلكتروني</h3>
+          <h3 class="card-title">إعدادات البوابة وإشعارات البريد الإلكتروني</h3>
         </div>
         <div class="card-body">
           <form id="settings-form">
@@ -1354,7 +1342,7 @@
 
             <hr style="border:none;border-top:1px solid var(--slate-200);margin:20px 0;" />
 
-            <h4 style="margin:0 0 12px;color:var(--navy-900);">📧 إعدادات إرسال إشعارات البريد الإلكتروني الفردية</h4>
+            <h4 style="margin:0 0 12px;color:var(--navy-900);">إعدادات إرسال إشعارات البريد الإلكتروني الفردية</h4>
             <div class="form-group">
               <label class="checkbox-line">
                 <input type="checkbox" name="smtp_enabled" ${s.smtp_enabled ? 'checked' : ''} />
@@ -1429,8 +1417,8 @@
             </div>
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-              <button type="submit" class="btn btn-primary">💾 حفظ الإعدادات</button>
-              <button type="button" class="btn btn-emerald" id="btn-test-email">✉️ إرسال رسالة اختبار لبريدي</button>
+              <button type="submit" class="btn btn-primary">حفظ الإعدادات</button>
+              <button type="button" class="btn btn-emerald" id="btn-test-email">إرسال رسالة اختبار لبريدي</button>
             </div>
           </form>
         </div>
@@ -1438,7 +1426,7 @@
 
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">📬 سجل إشعارات البريد الفردية الأخيرة (${state.adminEmailLogs.length})</h3>
+          <h3 class="card-title">سجل إشعارات البريد الفردية الأخيرة (${state.adminEmailLogs.length})</h3>
         </div>
         <div class="card-body">
           ${state.adminEmailLogs.length === 0 ? `
@@ -1806,7 +1794,7 @@
   function openAddUserModal() {
     openModal(`
       <div class="modal-header">
-        <h3>➕ إضافة مشترك جديد يدوياً</h3>
+        <h3>إضافة مشترك جديد يدوياً</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="add-user-form">
@@ -1883,7 +1871,7 @@
     const userGroups = new Set(user.group_ids || []);
     openModal(`
       <div class="modal-header">
-        <h3>✏️ تعديل بيانات المشترك</h3>
+        <h3>تعديل بيانات المشترك</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="edit-user-form">
@@ -1963,7 +1951,7 @@
     const subscribers = state.adminUsers;
     openModal(`
       <div class="modal-header">
-        <h3>🗂️ إدارة أعضاء المجموعة السرية: ${esc(group.name)}</h3>
+        <h3>إدارة أعضاء المجموعة السرية: ${esc(group.name)}</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="manage-group-form">
@@ -2025,7 +2013,7 @@
       const rows = data.receipts || [];
       openModal(`
         <div class="modal-header">
-          <h3>📊 تقرير الاستلام والقراءة والتحميل — ${esc(data.announcement.title)}</h3>
+          <h3>تقرير الاستلام والقراءة والتحميل — ${esc(data.announcement.title)}</h3>
           <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
         </div>
         <div class="modal-body">
@@ -2060,10 +2048,10 @@
                           ${r.email_error ? `<div style="font-size:11px;color:var(--slate-500);margin-top:3px;">${esc(r.email_error)}</div>` : ''}
                         </td>
                         <td>
-                          ${r.read_at ? `<span class="badge badge-emerald">✔ قرأه</span><div style="font-size:11.5px;color:var(--slate-500);">${formatDate(r.read_at)}</div>` : '<span class="badge badge-slate">لم يقرأ بعد</span>'}
+                          ${r.read_at ? `<span class="badge badge-emerald">قرأه</span><div style="font-size:11.5px;color:var(--slate-500);">${formatDate(r.read_at)}</div>` : '<span class="badge badge-slate">لم يقرأ بعد</span>'}
                         </td>
                         <td>
-                          ${r.downloaded_at ? `<span class="badge badge-navy">⬇ تم التنزيل</span><div style="font-size:11.5px;color:var(--slate-500);">${formatDate(r.downloaded_at)}</div>` : '<span style="color:var(--slate-500);font-size:12.5px;">—</span>'}
+                          ${r.downloaded_at ? `<span class="badge badge-navy">تم التنزيل</span><div style="font-size:11.5px;color:var(--slate-500);">${formatDate(r.downloaded_at)}</div>` : '<span style="color:var(--slate-500);font-size:12.5px;">—</span>'}
                         </td>
                         <td>
                           ${r.notification_id ? `<button type="button" class="btn btn-outline btn-sm" data-modal-resend="${esc(r.notification_id)}">إعادة إرسال</button>` : '—'}
@@ -2102,7 +2090,7 @@
   function openChangePasswordModal() {
     openModal(`
       <div class="modal-header">
-        <h3>🔑 تغيير كلمة المرور</h3>
+        <h3>تغيير كلمة المرور</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="change-pw-form">

@@ -54,7 +54,7 @@ function buildAnnouncementEmailHtml({ settings, recipient, announcement }) {
         <p style="margin:0;font-size:14px;line-height:1.8;color:#334155;white-space:pre-line;">${escapeHtml(excerpt)}${announcement.body && announcement.body.length > 450 ? '...' : ''}</p>
         ${attachmentsCount > 0 ? `
         <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #CBD5E1;font-size:13px;color:#0F2942;font-weight:bold;">
-          📎 يحتوي هذا التبليغ على (${attachmentsCount}) مرفق / كتاب رسمي قابل للتنزيل داخل البوابة.
+          يحتوي هذا التبليغ على (${attachmentsCount}) مرفق / كتاب رسمي قابل للتنزيل داخل البوابة.
         </div>` : ''}
       </div>
 
@@ -257,7 +257,7 @@ async function sendTestEmail(targetEmail) {
     toName: targetEmail,
     subject: `رسالة اختبار - ${settings.site_name}`,
     html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;padding:20px;">
-      <h2 style="color:#0F2942;">نجح إعداد إرسال الإشعارات البريدية ✅</h2>
+      <h2 style="color:#0F2942;">نجح إعداد إرسال الإشعارات البريدية</h2>
       <p>إعدادات البريد في <strong>${escapeHtml(settings.site_name)}</strong> تعمل بشكل صحيح وسيتم إرسال إشعارات التبليغات لكل مشترك بشكل فردي وسري.</p>
     </div>`
   });
