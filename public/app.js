@@ -1398,7 +1398,7 @@
 
             <hr style="border:none;border-top:1px solid var(--slate-200);margin:20px 0;" />
 
-            <h4 style="margin:0 0 12px;color:var(--navy-900);">📧 إعدادات إرسال إشعارات البريد الإلكتروني الفردية (SMTP)</h4>
+            <h4 style="margin:0 0 12px;color:var(--navy-900);">📧 إعدادات إرسال إشعارات البريد الإلكتروني الفردية</h4>
             <div class="form-group">
               <label class="checkbox-line">
                 <input type="checkbox" name="smtp_enabled" ${s.smtp_enabled ? 'checked' : ''} />
@@ -1406,43 +1406,69 @@
               </label>
             </div>
 
-            <div class="form-grid-3">
-              <div class="form-group">
-                <label class="form-label">خادم SMTP</label>
-                <input type="text" name="smtp_host" class="form-control" value="${esc(s.smtp_host || 'smtp.gmail.com')}" placeholder="smtp.gmail.com" />
-              </div>
-              <div class="form-group">
-                <label class="form-label">المنفذ (Port)</label>
-                <input type="number" name="smtp_port" class="form-control" value="${esc(s.smtp_port || 587)}" />
-              </div>
-              <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:8px;">
-                <label class="checkbox-line">
-                  <input type="checkbox" name="smtp_secure" ${s.smtp_secure ? 'checked' : ''} />
-                  اتصال آمن SSL (للمنفذ 465)
-                </label>
-              </div>
+            <div class="form-group">
+              <label class="form-label">طريقة الإرسال (مزوّد البريد)</label>
+              <select name="email_provider" id="settings-email-provider" class="form-control">
+                <option value="brevo" ${(s.email_provider || 'brevo') === 'brevo' ? 'selected' : ''}>Brevo HTTPS API — موصى به لـ Render المجاني (300 رسالة يومياً مجاناً بدون دومين)</option>
+                <option value="resend" ${s.email_provider === 'resend' ? 'selected' : ''}>Resend HTTPS API — يعمل على Render/Netlify/Vercel (يتطلب دومين خاص)</option>
+                <option value="smtp" ${s.email_provider === 'smtp' ? 'selected' : ''}>SMTP تقليدي (Gmail/Outlook — يعمل على الخادم المحلي أو Netlify/Vercel فقط، محجوب على Render المجاني)</option>
+              </select>
             </div>
 
-            <div class="form-grid-2">
+            ${(s.email_provider || 'brevo') === 'brevo' ? `
               <div class="form-group">
-                <label class="form-label">بريد المرسل / اسم المستخدم (SMTP User)</label>
-                <input type="text" name="smtp_user" class="form-control" value="${esc(s.smtp_user || '')}" placeholder="yourname@gmail.com" />
+                <label class="form-label">مفتاح Brevo API Key *</label>
+                <input type="password" name="brevo_api_key" class="form-control" value="${esc(s.brevo_api_key || '')}" placeholder="xkeysib-..." />
+                <div class="form-hint">مجاني من brevo.com ← Settings ← SMTP &amp; API ← API Keys ← Generate a new API key (ولا يحتاج دومين خاص — استخدم بريدك في Gmail كعنوان مرسل).</div>
               </div>
+            ` : ''}
+
+            ${s.email_provider === 'resend' ? `
               <div class="form-group">
-                <label class="form-label">كلمة مرور التطبيقات (App Password)</label>
-                <input type="password" name="smtp_pass" class="form-control" value="${esc(s.smtp_pass || '')}" placeholder="أدخل كلمة مرور التطبيقات من Gmail أو المزود" />
-                <div class="form-hint">لـ Gmail: فعّل التحقق بخطوتين ثم أنشئ App Password من إعدادات حساب Google.</div>
+                <label class="form-label">مفتاح Resend API Key *</label>
+                <input type="password" name="resend_api_key" class="form-control" value="${esc(s.resend_api_key || '')}" placeholder="re_..." />
+                <div class="form-hint">من resend.com ← API Keys.</div>
               </div>
-            </div>
+            ` : ''}
+
+            ${s.email_provider === 'smtp' ? `
+              <div class="form-grid-3">
+                <div class="form-group">
+                  <label class="form-label">خادم SMTP</label>
+                  <input type="text" name="smtp_host" class="form-control" value="${esc(s.smtp_host || 'smtp.gmail.com')}" placeholder="smtp.gmail.com" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">المنفذ (Port)</label>
+                  <input type="number" name="smtp_port" class="form-control" value="${esc(s.smtp_port || 587)}" />
+                </div>
+                <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:8px;">
+                  <label class="checkbox-line">
+                    <input type="checkbox" name="smtp_secure" ${s.smtp_secure ? 'checked' : ''} />
+                    اتصال آمن SSL (للمنفذ 465)
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label class="form-label">بريد المرسل / اسم المستخدم (SMTP User)</label>
+                  <input type="text" name="smtp_user" class="form-control" value="${esc(s.smtp_user || '')}" placeholder="yourname@gmail.com" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">كلمة مرور التطبيقات (App Password)</label>
+                  <input type="password" name="smtp_pass" class="form-control" value="${esc(s.smtp_pass || '')}" placeholder="كلمة مرور التطبيقات من Google" />
+                </div>
+              </div>
+            ` : ''}
 
             <div class="form-grid-2">
               <div class="form-group">
                 <label class="form-label">اسم المرسل الظاهر للمشترك</label>
-                <input type="text" name="smtp_from_name" class="form-control" value="${esc(s.smtp_from_name || '')}" />
+                <input type="text" name="smtp_from_name" class="form-control" value="${esc(s.smtp_from_name || '')}" placeholder="بوابة التبليغات والكتب الرسمية" />
               </div>
               <div class="form-group">
-                <label class="form-label">عنوان البريد الظاهر (From Email)</label>
-                <input type="email" name="smtp_from_email" class="form-control" value="${esc(s.smtp_from_email || '')}" placeholder="اختياري — يأخذ بريد SMTP تلقائياً" />
+                <label class="form-label">عنوان بريد المرسل (From Email) *</label>
+                <input type="email" name="smtp_from_email" class="form-control" value="${esc(s.smtp_from_email || '')}" placeholder="نفس البريد الموثق في Brevo مثل name@gmail.com" />
               </div>
             </div>
 
@@ -1748,6 +1774,13 @@
     });
 
     // Settings tab actions
+    document.getElementById('settings-email-provider')?.addEventListener('change', (e) => {
+      if (state.adminSettings) {
+        state.adminSettings.email_provider = e.target.value;
+        render();
+      }
+    });
+
     const setForm = document.getElementById('settings-form');
     if (setForm) {
       setForm.addEventListener('submit', async (e) => {
@@ -1762,11 +1795,14 @@
               site_url: fd.get('site_url'),
               allow_self_registration: setForm.querySelector('input[name="allow_self_registration"]').checked,
               smtp_enabled: setForm.querySelector('input[name="smtp_enabled"]').checked,
-              smtp_host: fd.get('smtp_host'),
+              email_provider: fd.get('email_provider') || 'brevo',
+              brevo_api_key: fd.get('brevo_api_key') || undefined,
+              resend_api_key: fd.get('resend_api_key') || undefined,
+              smtp_host: fd.get('smtp_host') || undefined,
               smtp_port: Number(fd.get('smtp_port') || 587),
-              smtp_secure: setForm.querySelector('input[name="smtp_secure"]').checked,
-              smtp_user: fd.get('smtp_user'),
-              smtp_pass: fd.get('smtp_pass'),
+              smtp_secure: Boolean(setForm.querySelector('input[name="smtp_secure"]')?.checked),
+              smtp_user: fd.get('smtp_user') || undefined,
+              smtp_pass: fd.get('smtp_pass') || undefined,
               smtp_from_name: fd.get('smtp_from_name'),
               smtp_from_email: fd.get('smtp_from_email')
             }

@@ -93,11 +93,76 @@ function buildApprovalEmailHtml({ settings, recipient }) {
 </html>`;
 }
 
-function createTransporter(settings) {
-  if (!settings.smtp_enabled || !settings.smtp_host || !settings.smtp_user || !settings.smtp_pass) {
-    return null;
+function isEmailConfigured(settings) {
+  if (!settings.smtp_enabled) return false;
+  const provider = settings.email_provider || 'brevo';
+  if (provider === 'brevo') {
+    return Boolean(settings.brevo_api_key && (settings.smtp_from_email || settings.smtp_user));
   }
-  return nodemailer.createTransport({
+  if (provider === 'resend') {
+    return Boolean(settings.resend_api_key && (settings.smtp_from_email || settings.smtp_user));
+  }
+  return Boolean(settings.smtp_host && settings.smtp_user && settings.smtp_pass);
+}
+
+/**
+ * Unified 1-to-1 email sender supporting:
+ * - Brevo HTTPS API (works on Render Free Tier / Netlify / Vercel without custom domain!)
+ * - Resend HTTPS API (works over HTTPS port 443)
+ * - Traditional SMTP (Nodemailer)
+ */
+async function dispatchSingleEmail({ settings, toEmail, toName, subject, html }) {
+  const provider = settings.email_provider || 'brevo';
+  const fromEmail = settings.smtp_from_email || settings.smtp_user;
+  const fromName = settings.smtp_from_name || settings.site_name || 'بوابة التبليغات';
+
+  if (provider === 'brevo') {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': settings.brevo_api_key,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({
+        sender: { name: fromName, email: fromEmail },
+        to: [{ email: toEmail, name: toName || toEmail }],
+        subject,
+        htmlContent: html
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || `Brevo API Error (HTTP ${res.status})`);
+    }
+    return;
+  }
+
+  if (provider === 'resend') {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${settings.resend_api_key}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromEmail}>`,
+        to: [toEmail],
+        subject,
+        html
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || `Resend API Error (HTTP ${res.status})`);
+    }
+    return;
+  }
+
+  // Traditional SMTP
+  const transporter = nodemailer.createTransport({
     host: settings.smtp_host,
     port: Number(settings.smtp_port || 587),
     secure: Boolean(settings.smtp_secure),
@@ -109,34 +174,35 @@ function createTransporter(settings) {
       pass: settings.smtp_pass
     }
   });
+
+  await transporter.sendMail({
+    from: `"${fromName}" <${fromEmail}>`,
+    to: toEmail, // STRICTLY single recipient — zero visibility of other subscribers
+    subject,
+    html
+  });
 }
 
-/**
- * Sends a strictly 1-to-1 email to a single subscriber (NEVER CC/BCC/bulk To).
- */
 async function sendIndividualAnnouncementEmail({ recipient, announcement, notificationId }) {
   const store = getStore();
   const settings = await store.getSettings();
-  const transporter = createTransporter(settings);
 
-  if (!transporter) {
+  if (!isEmailConfigured(settings)) {
     if (notificationId) {
       await store.updateNotification(notificationId, {
         email_status: 'simulated',
-        email_error: 'بريد SMTP غير مفعّل بعد — يمكنك تفعيله من إعدادات البريد في لوحة الأدمن'
+        email_error: 'إرسال البريد غير مفعّل بعد — يمكنك تفعيله من تبويب (Firebase والبريد) في لوحة الأدمن'
       });
     }
     return { status: 'simulated' };
   }
 
   try {
-    const fromEmail = settings.smtp_from_email || settings.smtp_user;
-    const fromName = settings.smtp_from_name || settings.site_name;
     const subjectPrefix = announcement.priority === 'urgent' ? '[عاجل] ' : '';
-
-    await transporter.sendMail({
-      from: `"${fromName}" <${fromEmail}>`,
-      to: recipient.email, // STRICTLY single recipient — zero visibility of other subscribers
+    await dispatchSingleEmail({
+      settings,
+      toEmail: recipient.email,
+      toName: recipient.full_name,
       subject: `${subjectPrefix}تبليغ جديد: ${announcement.title}`,
       html: buildAnnouncementEmailHtml({ settings, recipient, announcement })
     });
@@ -162,15 +228,13 @@ async function sendIndividualAnnouncementEmail({ recipient, announcement, notifi
 async function sendAccountApprovedEmail(recipient) {
   const store = getStore();
   const settings = await store.getSettings();
-  const transporter = createTransporter(settings);
-  if (!transporter) return { status: 'simulated' };
+  if (!isEmailConfigured(settings)) return { status: 'simulated' };
 
   try {
-    const fromEmail = settings.smtp_from_email || settings.smtp_user;
-    const fromName = settings.smtp_from_name || settings.site_name;
-    await transporter.sendMail({
-      from: `"${fromName}" <${fromEmail}>`,
-      to: recipient.email,
+    await dispatchSingleEmail({
+      settings,
+      toEmail: recipient.email,
+      toName: recipient.full_name,
       subject: `تم تفعيل حسابك في ${settings.site_name}`,
       html: buildApprovalEmailHtml({ settings, recipient })
     });
@@ -183,21 +247,18 @@ async function sendAccountApprovedEmail(recipient) {
 async function sendTestEmail(targetEmail) {
   const store = getStore();
   const settings = await store.getSettings();
-  const transporter = createTransporter(settings);
-  if (!transporter) {
-    throw new Error('يرجى تفعيل البريد وإدخال بيانات خادم SMTP وحفظها أولاً.');
+  if (!isEmailConfigured(settings)) {
+    throw new Error('يرجى تفعيل البريد وإدخال بيانات مزود الإرسال (Brevo أو Resend أو SMTP) وحفظها أولاً.');
   }
 
-  const fromEmail = settings.smtp_from_email || settings.smtp_user;
-  const fromName = settings.smtp_from_name || settings.site_name;
-
-  await transporter.sendMail({
-    from: `"${fromName}" <${fromEmail}>`,
-    to: targetEmail,
+  await dispatchSingleEmail({
+    settings,
+    toEmail: targetEmail,
+    toName: targetEmail,
     subject: `رسالة اختبار - ${settings.site_name}`,
     html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;padding:20px;">
-      <h2 style="color:#0F2942;">نجح الاتصال بخادم البريد الإلكتروني ✅</h2>
-      <p>إعدادات SMTP في <strong>${escapeHtml(settings.site_name)}</strong> تعمل بشكل صحيح وسيتم إرسال إشعارات التبليغات لكل مشترك بشكل فردي وسري.</p>
+      <h2 style="color:#0F2942;">نجح إعداد إرسال الإشعارات البريدية ✅</h2>
+      <p>إعدادات البريد في <strong>${escapeHtml(settings.site_name)}</strong> تعمل بشكل صحيح وسيتم إرسال إشعارات التبليغات لكل مشترك بشكل فردي وسري.</p>
     </div>`
   });
 }
