@@ -6,7 +6,11 @@ const PORT = Number(process.env.PORT || 3000);
 const app = createApp();
 
 async function startLocalServer() {
-  await initDatabase();
+  try {
+    await initDatabase();
+  } catch (err) {
+    console.error('[Startup Warning] Database init deferred:', err.message);
+  }
   app.listen(PORT, () => {
     console.log(`\n=============================================================`);
     console.log(`  بوابة التبليغات والكتب الرسمية تعمل الآن على:`);
