@@ -191,7 +191,7 @@ async function sendIndividualAnnouncementEmail({ recipient, announcement, notifi
     if (notificationId) {
       await store.updateNotification(notificationId, {
         email_status: 'simulated',
-        email_error: 'إرسال البريد غير مفعّل بعد — يمكنك تفعيله من تبويب (Firebase والبريد) في لوحة الأدمن'
+        email_error: 'إرسال البريد غير مفعّل بعد — يمكنك تفعيله من تبويب (الإعدادات والبريد) في لوحة الأدمن'
       });
     }
     return { status: 'simulated' };

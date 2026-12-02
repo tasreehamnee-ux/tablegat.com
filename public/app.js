@@ -772,10 +772,6 @@
   // =========================================================================
   function renderAdminView() {
     const pendingCount = state.adminUsers.filter((u) => u.status === 'pending').length;
-    const fb = state.adminFirebase || { mode: 'local_preview' };
-    const fbBadge = fb.mode === 'firebase'
-      ? `<span class="badge badge-emerald">🔥 Firebase Firestore متصل</span>`
-      : `<span class="badge badge-amber">⚡ وضع محلي (بانتظار مفتاح Firebase)</span>`;
 
     return `
       <header class="topbar">
@@ -788,7 +784,6 @@
             </div>
           </div>
           <div class="topbar-actions">
-            ${fbBadge}
             <button type="button" class="topbar-btn" id="btn-change-pw">🔑 كلمة المرور</button>
             <button type="button" class="topbar-btn" id="btn-logout">خروج</button>
           </div>
@@ -814,7 +809,7 @@
             <span>🗂️ المجموعات السرية</span>
           </button>
           <button type="button" class="nav-item ${state.adminTab === 'settings' ? 'active' : ''}" data-admin-tab="settings">
-            <span>⚙️ Firebase والبريد</span>
+            <span>⚙️ الإعدادات والبريد</span>
           </button>
         </aside>
 
@@ -839,19 +834,8 @@
   function renderAdminOverviewTab() {
     const ov = state.adminOverview || { stats: {}, pending_users: [], recent_announcements: [] };
     const st = ov.stats || {};
-    const fb = state.adminFirebase || {};
 
     return `
-      <div class="status-box ${fb.mode === 'firebase' ? 'firebase-live' : 'firebase-pending'}">
-        <strong>${fb.mode === 'firebase' ? '🔥 قاعدة بيانات Firebase Cloud Firestore نشطة' : 'ℹ️ وضع التشغيل التجريبي المحلي'}</strong>
-        <div style="margin-top:4px;">${esc(fb.message || '')}</div>
-        ${fb.mode !== 'firebase' ? `
-          <div style="margin-top:8px;">
-            <button type="button" class="btn btn-outline btn-sm" data-admin-tab="settings">عرض خطوات ربط Firebase الآن</button>
-          </div>
-        ` : ''}
-      </div>
-
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">المشتركون المعتمدون</div>
@@ -1337,39 +1321,11 @@
 
   function renderAdminSettingsTab() {
     const s = state.adminSettings || {};
-    const fb = state.adminFirebase || {};
 
     return `
       <div class="card" style="margin-bottom:18px;">
         <div class="card-header">
-          <h3 class="card-title">🔥 حالة قاعدة بيانات Firebase (Cloud Firestore & Storage)</h3>
-          <span class="badge ${fb.mode === 'firebase' ? 'badge-emerald' : 'badge-amber'}">
-            ${fb.mode === 'firebase' ? 'متصل بـ Firebase' : 'الوضع المحلي المؤقت'}
-          </span>
-        </div>
-        <div class="card-body">
-          <div class="status-box ${fb.mode === 'firebase' ? 'firebase-live' : 'firebase-pending'}" style="margin-bottom:12px;">
-            <div><strong>الحالة:</strong> ${esc(fb.message || '')}</div>
-            ${fb.projectId ? `<div style="margin-top:4px;"><strong>معرّف المشروع (Project ID):</strong> <code>${esc(fb.projectId)}</code></div>` : ''}
-            ${fb.storageBucket ? `<div style="margin-top:4px;"><strong>حزمة التخزين (Firebase Storage):</strong> <code>${esc(fb.storageBucket)}</code></div>` : ''}
-          </div>
-          ${fb.mode !== 'firebase' ? `
-            <div style="font-size:13.5px;color:var(--slate-700);line-height:1.9;">
-              <strong>خطوات الربط الفوري بقاعدة بيانات Firebase الخاصة بك:</strong>
-              <ol style="margin:6px 0 0;padding-right:20px;">
-                <li>ادخل إلى <strong>Firebase Console</strong> وأنشئ مشروعاً جديداً، ثم فعّل <strong>Firestore Database</strong>.</li>
-                <li>اذهب إلى <strong>Project Settings ← Service Accounts</strong> واضغط <strong>Generate new private key</strong>.</li>
-                <li>احفظ الملف المحمّل باسم <code>serviceAccountKey.json</code> داخل المجلد الرئيسي للمشروع.</li>
-                <li>أعد تشغيل الخادم — وسيتصل الموقع فوراً بـ <strong>Firebase Cloud Firestore</strong> (وراجع ملف <code>FIREBASE_SETUP.md</code> للتفاصيل).</li>
-              </ol>
-            </div>
-          ` : ''}
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom:18px;">
-        <div class="card-header">
-          <h3 class="card-title">⚙️ إعدادات البوابة وإشعارات البريد الإلكتروني (SMTP)</h3>
+          <h3 class="card-title">⚙️ إعدادات البوابة وإشعارات البريد الإلكتروني</h3>
         </div>
         <div class="card-body">
           <form id="settings-form">
