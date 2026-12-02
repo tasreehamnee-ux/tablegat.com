@@ -644,15 +644,13 @@ router.get('/settings', async (req, res, next) => {
     const settings = await store.getSettings();
     res.json({
       settings: {
-        ...settings,
-        smtp_pass: settings.smtp_pass ? '••••••••' : '',
-        brevo_api_key: settings.brevo_api_key ? '••••••••' : '',
-        resend_api_key: settings.resend_api_key ? '••••••••' : '',
-        has_smtp_pass: Boolean(settings.smtp_pass),
-        has_brevo_key: Boolean(settings.brevo_api_key),
-        has_resend_key: Boolean(settings.resend_api_key)
-      },
-      firebase: getFirebaseStatus()
+        site_name: settings.site_name,
+        site_subtitle: settings.site_subtitle,
+        site_url: settings.site_url,
+        allow_self_registration: Boolean(settings.allow_self_registration),
+        smtp_enabled: Boolean(settings.smtp_enabled),
+        smtp_from_name: settings.smtp_from_name || settings.site_name
+      }
     });
   } catch (err) {
     next(err);
@@ -663,9 +661,6 @@ router.put('/settings', async (req, res, next) => {
   try {
     const store = getStore();
     const current = await store.getSettings();
-    const emailProvider = ['brevo', 'resend', 'smtp'].includes(req.body.email_provider)
-      ? req.body.email_provider
-      : (current.email_provider || 'brevo');
 
     const patch = {
       site_name: String(req.body.site_name || current.site_name).trim(),
@@ -673,36 +668,19 @@ router.put('/settings', async (req, res, next) => {
       allow_self_registration: Boolean(req.body.allow_self_registration),
       site_url: String(req.body.site_url || current.site_url).trim(),
       smtp_enabled: Boolean(req.body.smtp_enabled),
-      email_provider: emailProvider,
-      smtp_host: String(req.body.smtp_host ?? current.smtp_host ?? '').trim(),
-      smtp_port: Number(req.body.smtp_port || current.smtp_port || 587),
-      smtp_secure: Boolean(req.body.smtp_secure),
-      smtp_user: String(req.body.smtp_user ?? current.smtp_user ?? '').trim(),
-      smtp_from_name: String(req.body.smtp_from_name ?? current.smtp_from_name ?? '').trim(),
-      smtp_from_email: String(req.body.smtp_from_email ?? current.smtp_from_email ?? '').trim()
+      smtp_from_name: String(req.body.smtp_from_name ?? current.smtp_from_name ?? '').trim()
     };
-
-    if (req.body.smtp_pass && req.body.smtp_pass !== '••••••••') {
-      patch.smtp_pass = String(req.body.smtp_pass).trim();
-    }
-    if (req.body.brevo_api_key && req.body.brevo_api_key !== '••••••••') {
-      patch.brevo_api_key = String(req.body.brevo_api_key).trim();
-    }
-    if (req.body.resend_api_key && req.body.resend_api_key !== '••••••••') {
-      patch.resend_api_key = String(req.body.resend_api_key).trim();
-    }
 
     const updated = await store.updateSettings(patch);
     res.json({
       message: 'تم حفظ الإعدادات بنجاح.',
       settings: {
-        ...updated,
-        smtp_pass: updated.smtp_pass ? '••••••••' : '',
-        brevo_api_key: updated.brevo_api_key ? '••••••••' : '',
-        resend_api_key: updated.resend_api_key ? '••••••••' : '',
-        has_smtp_pass: Boolean(updated.smtp_pass),
-        has_brevo_key: Boolean(updated.brevo_api_key),
-        has_resend_key: Boolean(updated.resend_api_key)
+        site_name: updated.site_name,
+        site_subtitle: updated.site_subtitle,
+        site_url: updated.site_url,
+        allow_self_registration: Boolean(updated.allow_self_registration),
+        smtp_enabled: Boolean(updated.smtp_enabled),
+        smtp_from_name: updated.smtp_from_name || updated.site_name
       }
     });
   } catch (err) {

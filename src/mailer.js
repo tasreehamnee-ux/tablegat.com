@@ -93,39 +93,61 @@ function buildApprovalEmailHtml({ settings, recipient }) {
 </html>`;
 }
 
-function isEmailConfigured(settings) {
-  if (!settings.smtp_enabled) return false;
-  const provider = settings.email_provider || 'brevo';
-  if (provider === 'brevo') {
-    return Boolean(settings.brevo_api_key && (settings.smtp_from_email || settings.smtp_user));
-  }
-  if (provider === 'resend') {
-    return Boolean(settings.resend_api_key && (settings.smtp_from_email || settings.smtp_user));
-  }
-  return Boolean(settings.smtp_host && settings.smtp_user && settings.smtp_pass);
+function resolveRuntimeMailConfig(settings) {
+  const provider = (process.env.EMAIL_PROVIDER || settings.email_provider || 'brevo').trim().toLowerCase();
+  const brevoApiKey = (process.env.BREVO_API_KEY || settings.brevo_api_key || '').trim();
+  const resendApiKey = (process.env.RESEND_API_KEY || settings.resend_api_key || '').trim();
+  const smtpHost = (process.env.SMTP_HOST || settings.smtp_host || '').trim();
+  const smtpPort = Number(process.env.SMTP_PORT || settings.smtp_port || 587);
+  const smtpSecure = process.env.SMTP_SECURE !== undefined
+    ? String(process.env.SMTP_SECURE).toLowerCase() === 'true'
+    : Boolean(settings.smtp_secure);
+  const smtpUser = (process.env.SMTP_USER || settings.smtp_user || '').trim();
+  const smtpPass = (process.env.SMTP_PASS || settings.smtp_pass || '').trim();
+  const fromEmail = (process.env.SMTP_FROM_EMAIL || settings.smtp_from_email || smtpUser || '').trim();
+  const fromName = (settings.smtp_from_name || process.env.SMTP_FROM_NAME || settings.site_name || 'بوابة التبليغات').trim();
+
+  // Enabled if admin toggled it on OR developer explicitly set SMTP_ENABLED=true / provided an API key
+  const hasProviderCreds =
+    (provider === 'brevo' && Boolean(brevoApiKey && fromEmail)) ||
+    (provider === 'resend' && Boolean(resendApiKey && fromEmail)) ||
+    (provider === 'smtp' && Boolean(smtpHost && smtpUser && smtpPass));
+
+  const envEnabled = String(process.env.SMTP_ENABLED || '').toLowerCase() === 'true';
+  const enabled = hasProviderCreds && (settings.smtp_enabled !== false || envEnabled);
+
+  return {
+    enabled,
+    hasProviderCreds,
+    provider,
+    brevoApiKey,
+    resendApiKey,
+    smtpHost,
+    smtpPort,
+    smtpSecure,
+    smtpUser,
+    smtpPass,
+    fromEmail,
+    fromName
+  };
 }
 
 /**
- * Unified 1-to-1 email sender supporting:
- * - Brevo HTTPS API (works on Render Free Tier / Netlify / Vercel without custom domain!)
- * - Resend HTTPS API (works over HTTPS port 443)
- * - Traditional SMTP (Nodemailer)
+ * Unified 1-to-1 email sender configured strictly via server environment variables.
  */
 async function dispatchSingleEmail({ settings, toEmail, toName, subject, html }) {
-  const provider = settings.email_provider || 'brevo';
-  const fromEmail = settings.smtp_from_email || settings.smtp_user;
-  const fromName = settings.smtp_from_name || settings.site_name || 'بوابة التبليغات';
+  const cfg = resolveRuntimeMailConfig(settings);
 
-  if (provider === 'brevo') {
+  if (cfg.provider === 'brevo') {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
-        'api-key': settings.brevo_api_key,
+        'api-key': cfg.brevoApiKey,
         'Content-Type': 'application/json',
         Accept: 'application/json'
       },
       body: JSON.stringify({
-        sender: { name: fromName, email: fromEmail },
+        sender: { name: cfg.fromName, email: cfg.fromEmail },
         to: [{ email: toEmail, name: toName || toEmail }],
         subject,
         htmlContent: html
@@ -139,15 +161,15 @@ async function dispatchSingleEmail({ settings, toEmail, toName, subject, html })
     return;
   }
 
-  if (provider === 'resend') {
+  if (cfg.provider === 'resend') {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${settings.resend_api_key}`,
+        Authorization: `Bearer ${cfg.resendApiKey}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        from: `${fromName} <${fromEmail}>`,
+        from: `${cfg.fromName} <${cfg.fromEmail}>`,
         to: [toEmail],
         subject,
         html
@@ -163,20 +185,20 @@ async function dispatchSingleEmail({ settings, toEmail, toName, subject, html })
 
   // Traditional SMTP
   const transporter = nodemailer.createTransport({
-    host: settings.smtp_host,
-    port: Number(settings.smtp_port || 587),
-    secure: Boolean(settings.smtp_secure),
+    host: cfg.smtpHost,
+    port: cfg.smtpPort,
+    secure: cfg.smtpSecure,
     connectionTimeout: 10000,
     greetingTimeout: 10000,
     socketTimeout: 15000,
     auth: {
-      user: settings.smtp_user,
-      pass: settings.smtp_pass
+      user: cfg.smtpUser,
+      pass: cfg.smtpPass
     }
   });
 
   await transporter.sendMail({
-    from: `"${fromName}" <${fromEmail}>`,
+    from: `"${cfg.fromName}" <${cfg.fromEmail}>`,
     to: toEmail, // STRICTLY single recipient — zero visibility of other subscribers
     subject,
     html
@@ -186,12 +208,13 @@ async function dispatchSingleEmail({ settings, toEmail, toName, subject, html })
 async function sendIndividualAnnouncementEmail({ recipient, announcement, notificationId }) {
   const store = getStore();
   const settings = await store.getSettings();
+  const cfg = resolveRuntimeMailConfig(settings);
 
-  if (!isEmailConfigured(settings)) {
+  if (!cfg.enabled) {
     if (notificationId) {
       await store.updateNotification(notificationId, {
         email_status: 'simulated',
-        email_error: 'إرسال البريد غير مفعّل بعد — يمكنك تفعيله من تبويب (الإعدادات والبريد) في لوحة الأدمن'
+        email_error: 'خدمة البريد غير مفعّلة على الخادم حالياً'
       });
     }
     return { status: 'simulated' };
@@ -228,7 +251,8 @@ async function sendIndividualAnnouncementEmail({ recipient, announcement, notifi
 async function sendAccountApprovedEmail(recipient) {
   const store = getStore();
   const settings = await store.getSettings();
-  if (!isEmailConfigured(settings)) return { status: 'simulated' };
+  const cfg = resolveRuntimeMailConfig(settings);
+  if (!cfg.enabled) return { status: 'simulated' };
 
   try {
     await dispatchSingleEmail({
@@ -247,8 +271,9 @@ async function sendAccountApprovedEmail(recipient) {
 async function sendTestEmail(targetEmail) {
   const store = getStore();
   const settings = await store.getSettings();
-  if (!isEmailConfigured(settings)) {
-    throw new Error('يرجى تفعيل البريد وإدخال بيانات مزود الإرسال (Brevo أو Resend أو SMTP) وحفظها أولاً.');
+  const cfg = resolveRuntimeMailConfig(settings);
+  if (!cfg.hasProviderCreds) {
+    throw new Error('خدمة البريد الإلكتروني غير مهيّأة على الخادم بعد. يرجى التواصل مع المبرمج لضبط إعدادات الخادم.');
   }
 
   await dispatchSingleEmail({
