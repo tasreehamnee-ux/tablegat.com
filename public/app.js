@@ -142,8 +142,40 @@
     }
   });
 
-  // ===== SSE / Polling for Live Subscriber Notifications =====
+  // ===== SSE + Reliable Backup Polling + Browser Push Notifications =====
   let pollTimer = null;
+  let lastKnownNotifId = null;
+
+  function playAlertTone() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.26);
+    } catch {
+      // ignore if autoplay blocked
+    }
+  }
+
+  function showBrowserNotification(title, body) {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body: body || 'تم نشر تبليغ أو كتاب رسمي جديد في البوابة.' });
+      }
+    } catch {
+      // ignore on unsupported mobile webviews
+    }
+  }
 
   function stopSSE() {
     if (state.sseSource) {
@@ -156,28 +188,43 @@
     }
   }
 
+  async function syncNotificationsIfNew() {
+    try {
+      const prevTopId = lastKnownNotifId;
+      const prevUnread = state.unreadNotifCount;
+      await loadSubscriberNotifications();
+      const top = state.notifications[0];
+      const newTopId = top ? top.id : null;
+      lastKnownNotifId = newTopId;
+
+      if (prevTopId !== null && newTopId && newTopId !== prevTopId) {
+        await loadSubscriberAnnouncements();
+        showToast(`تبليغ جديد: ${top.title}`, 'info');
+        showBrowserNotification(state.config.site_name, top.title);
+        playAlertTone();
+        render();
+      } else if (state.unreadNotifCount !== prevUnread) {
+        render();
+      }
+    } catch {
+      // ignore transient network glitches
+    }
+  }
+
   function startSSE() {
     stopSSE();
     if (!state.user || state.user.role !== 'subscriber' || state.user.status !== 'approved') {
       return;
     }
 
-    // On Vercel Serverless, use lightweight polling instead of long-lived SSE connections
+    lastKnownNotifId = state.notifications[0]?.id || '';
+
+    // Always run a lightweight backup poll so Render/proxy idle drops never miss an alert
+    pollTimer = setInterval(() => {
+      syncNotificationsIfNew();
+    }, 15000);
+
     if (state.config.realtime_mode === 'poll') {
-      pollTimer = setInterval(async () => {
-        if (document.hidden) return;
-        try {
-          const prevUnread = state.unreadNotifCount;
-          await loadSubscriberNotifications();
-          if (state.unreadNotifCount > prevUnread) {
-            await loadSubscriberAnnouncements();
-            showToast('وصلك تبليغ / كتاب رسمي جديد!', 'info');
-            render();
-          }
-        } catch {
-          // ignore transient network glitches
-        }
-      }, 25000);
       return;
     }
 
@@ -186,8 +233,11 @@
       es.addEventListener('new_announcement', async (evt) => {
         try {
           const payload = JSON.parse(evt.data);
-          showToast(`تبليغ جديد: ${payload.title}`, 'info');
           await Promise.all([loadSubscriberAnnouncements(), loadSubscriberNotifications()]);
+          lastKnownNotifId = state.notifications[0]?.id || lastKnownNotifId;
+          showToast(`تبليغ جديد: ${payload.title}`, 'info');
+          showBrowserNotification(state.config.site_name, payload.title);
+          playAlertTone();
           render();
         } catch {
           // ignore malformed event
@@ -195,7 +245,7 @@
       });
       state.sseSource = es;
     } catch {
-      // ignore if browser blocks SSE
+      // backup polling remains active
     }
   }
 
@@ -504,6 +554,9 @@
             </div>
           </div>
           <div class="topbar-actions">
+            ${'Notification' in window && Notification.permission === 'default' ? `
+              <button type="button" class="topbar-btn" id="btn-enable-browser-notifs">تفعيل تنبيهات الجهاز</button>
+            ` : ''}
             <button type="button" class="topbar-btn bell-btn" id="btn-toggle-notifs" title="الإشعارات">
               الإشعارات
               ${state.unreadNotifCount > 0 ? `<span class="bell-badge">${state.unreadNotifCount}</span>` : ''}
@@ -622,6 +675,21 @@
   function bindSubscriberEvents() {
     document.getElementById('btn-logout')?.addEventListener('click', handleLogout);
     document.getElementById('btn-change-pw')?.addEventListener('click', openChangePasswordModal);
+
+    document.getElementById('btn-enable-browser-notifs')?.addEventListener('click', async () => {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          showToast('تم تفعيل تنبيهات الجهاز بنجاح.', 'success');
+          showBrowserNotification(state.config.site_name, 'ستصلك إشعارات التبليغات والكتب الرسمية فوراً هنا.');
+        } else {
+          showToast('لم يتم السماح بالإشعارات في إعدادات المتصفح.', 'info');
+        }
+        render();
+      } catch {
+        showToast('المتصفح لا يدعم إشعارات النظام.', 'info');
+      }
+    });
 
     document.getElementById('btn-toggle-notifs')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1415,6 +1483,21 @@
   function bindAdminEvents() {
     document.getElementById('btn-logout')?.addEventListener('click', handleLogout);
     document.getElementById('btn-change-pw')?.addEventListener('click', openChangePasswordModal);
+
+    document.getElementById('btn-enable-browser-notifs')?.addEventListener('click', async () => {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          showToast('تم تفعيل تنبيهات الجهاز بنجاح.', 'success');
+          showBrowserNotification(state.config.site_name, 'ستصلك إشعارات التبليغات والكتب الرسمية فوراً هنا.');
+        } else {
+          showToast('لم يتم السماح بالإشعارات في إعدادات المتصفح.', 'info');
+        }
+        render();
+      } catch {
+        showToast('المتصفح لا يدعم إشعارات النظام.', 'info');
+      }
+    });
 
     appEl.querySelectorAll('[data-admin-tab]').forEach((btn) => {
       btn.addEventListener('click', async () => {
