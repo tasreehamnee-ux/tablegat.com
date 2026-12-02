@@ -1,70 +1,18 @@
-const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
-const { FirestoreStore } = require('./firestoreStore');
 const { FirestoreRestStore } = require('./firestoreRestStore');
 const { LocalStore } = require('./localStore');
 
 let storeInstance = null;
-let firestoreInstance = null;
-let firebaseBucket = null;
 let initPromise = null;
 let firebaseStatus = {
   mode: 'uninitialized',
   projectId: null,
   storageBucket: null,
   storageMode: 'local_private',
-  isVercel: Boolean(process.env.VERCEL),
+  isServerless: Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME),
   message: ''
 };
-
-function loadFirebaseServiceAccount() {
-  if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
-    try {
-      const decoded = Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64.trim(), 'base64').toString('utf8');
-      const parsed = JSON.parse(decoded);
-      return { serviceAccount: parsed, source: 'FIREBASE_SERVICE_ACCOUNT_BASE64' };
-    } catch (err) {
-      throw new Error(`متغير FIREBASE_SERVICE_ACCOUNT_BASE64 غير صالح: ${err.message}`);
-    }
-  }
-
-  if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
-    try {
-      const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
-      if (parsed.private_key) {
-        parsed.private_key = parsed.private_key.replace(/\\n/g, '\n');
-      }
-      return { serviceAccount: parsed, source: 'FIREBASE_SERVICE_ACCOUNT_JSON' };
-    } catch (err) {
-      throw new Error(`متغير FIREBASE_SERVICE_ACCOUNT_JSON غير صالح: ${err.message}`);
-    }
-  }
-
-  if (process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
-    return {
-      serviceAccount: {
-        project_id: process.env.FIREBASE_PROJECT_ID.trim(),
-        client_email: process.env.FIREBASE_CLIENT_EMAIL.trim(),
-        private_key: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
-      },
-      source: 'FIREBASE_ENV_VARS'
-    };
-  }
-
-  const configuredPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || './serviceAccountKey.json';
-  const resolvedPath = path.isAbsolute(configuredPath)
-    ? configuredPath
-    : path.resolve(process.cwd(), configuredPath);
-
-  if (fs.existsSync(resolvedPath)) {
-    const raw = fs.readFileSync(resolvedPath, 'utf8');
-    const parsed = JSON.parse(raw);
-    return { serviceAccount: parsed, source: path.basename(resolvedPath) };
-  }
-
-  return null;
-}
 
 function loadFirebaseRestAuthConfig() {
   const projectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
@@ -79,47 +27,9 @@ function loadFirebaseRestAuthConfig() {
 }
 
 async function _doInitDatabase() {
-  const saCred = loadFirebaseServiceAccount();
   const restConfig = loadFirebaseRestAuthConfig();
 
-  if (saCred) {
-    const admin = require('firebase-admin');
-    const { serviceAccount, source } = saCred;
-    const projectId = serviceAccount.project_id || process.env.FIREBASE_PROJECT_ID;
-    const storageBucket = (process.env.FIREBASE_STORAGE_BUCKET || '').trim() || undefined;
-
-    if (!admin.apps.length) {
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-        ...(storageBucket ? { storageBucket } : {})
-      });
-    }
-
-    firestoreInstance = admin.firestore();
-    try {
-      firestoreInstance.settings({ ignoreUndefinedProperties: true });
-    } catch {
-      // ignore on warm serverless reuse
-    }
-
-    if (storageBucket) {
-      firebaseBucket = admin.storage().bucket(storageBucket);
-    }
-
-    storeInstance = new FirestoreStore(firestoreInstance, projectId);
-    firebaseStatus = {
-      mode: 'firebase',
-      projectId,
-      storageBucket: storageBucket || null,
-      storageMode: storageBucket ? 'firebase_storage' : 'firestore_blob',
-      source,
-      isVercel: Boolean(process.env.VERCEL),
-      message: storageBucket
-        ? `متصل بـ Firebase Cloud Firestore + Firebase Storage (المشروع: ${projectId})`
-        : `متصل بـ Firebase Cloud Firestore (المشروع: ${projectId}) — يتم حفظ الكتب الرسمية بأمان داخل Firestore.`
-    };
-    console.log(`[Firebase] Connected via Admin SDK (Project: ${projectId}, Source: ${source})`);
-  } else if (restConfig) {
+  if (restConfig) {
     storeInstance = new FirestoreRestStore(restConfig);
     firebaseStatus = {
       mode: 'firebase',
@@ -127,10 +37,10 @@ async function _doInitDatabase() {
       storageBucket: null,
       storageMode: 'firestore_rest_blob',
       source: 'FIREBASE_AUTH_REST',
-      isVercel: Boolean(process.env.VERCEL),
-      message: `متصل بـ Firebase Cloud Firestore (المشروع: ${restConfig.projectId}) عبر مصادقة الخادم الآمنة — بدون الحاجة لمفتاح JSON.`
+      isServerless: Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME),
+      message: `متصل بـ Firebase Cloud Firestore (المشروع: ${restConfig.projectId}) عبر مصادقة الخادم الآمنة.`
     };
-    console.log(`[Firebase] Connected via Key-Free Firestore REST Auth (Project: ${restConfig.projectId})`);
+    console.log(`[Firebase] Connected via Firestore REST Auth (Project: ${restConfig.projectId})`);
   } else {
     const isServerless = Boolean(process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME);
     if (isServerless) {
@@ -147,7 +57,7 @@ async function _doInitDatabase() {
       storageBucket: null,
       storageMode: 'local_private',
       source: null,
-      isVercel: false,
+      isServerless: false,
       message: 'الوضع التجريبي المحلي مفعّل مؤقتاً — أضف متغيرات Firebase للاتصال الفوري بـ Cloud Firestore.'
     };
     console.log('[Firebase] No Firebase credentials found — running in local preview mode.');
@@ -198,14 +108,6 @@ function getStore() {
   return storeInstance;
 }
 
-function getFirestoreDb() {
-  return firestoreInstance;
-}
-
-function getFirebaseBucket() {
-  return firebaseBucket;
-}
-
 function getFirebaseStatus() {
   return { ...firebaseStatus };
 }
@@ -213,7 +115,5 @@ function getFirebaseStatus() {
 module.exports = {
   initDatabase,
   getStore,
-  getFirestoreDb,
-  getFirebaseBucket,
   getFirebaseStatus
 };
