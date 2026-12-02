@@ -94,7 +94,12 @@ function buildApprovalEmailHtml({ settings, recipient }) {
 }
 
 function resolveRuntimeMailConfig(settings) {
-  const provider = (process.env.EMAIL_PROVIDER || settings.email_provider || 'brevo').trim().toLowerCase();
+  const gasUrl = (process.env.GAS_EMAIL_URL || '').trim();
+  const gasSecret = (process.env.GAS_EMAIL_SECRET || '').trim();
+  const provider = (
+    process.env.EMAIL_PROVIDER ||
+    (gasUrl ? 'gas' : settings.email_provider || 'brevo')
+  ).trim().toLowerCase();
   const brevoApiKey = (process.env.BREVO_API_KEY || settings.brevo_api_key || '').trim();
   const resendApiKey = (process.env.RESEND_API_KEY || settings.resend_api_key || '').trim();
   const smtpHost = (process.env.SMTP_HOST || settings.smtp_host || '').trim();
@@ -107,8 +112,9 @@ function resolveRuntimeMailConfig(settings) {
   const fromEmail = (process.env.SMTP_FROM_EMAIL || settings.smtp_from_email || smtpUser || '').trim();
   const fromName = (settings.smtp_from_name || process.env.SMTP_FROM_NAME || settings.site_name || 'بوابة التبليغات').trim();
 
-  // Enabled if admin toggled it on OR developer explicitly set SMTP_ENABLED=true / provided an API key
+  // Enabled if developer configured any mail provider and admin hasn't explicitly disabled it
   const hasProviderCreds =
+    (provider === 'gas' && Boolean(gasUrl)) ||
     (provider === 'brevo' && Boolean(brevoApiKey && fromEmail)) ||
     (provider === 'resend' && Boolean(resendApiKey && fromEmail)) ||
     (provider === 'smtp' && Boolean(smtpHost && smtpUser && smtpPass));
@@ -120,6 +126,8 @@ function resolveRuntimeMailConfig(settings) {
     enabled,
     hasProviderCreds,
     provider,
+    gasUrl,
+    gasSecret,
     brevoApiKey,
     resendApiKey,
     smtpHost,
@@ -137,6 +145,29 @@ function resolveRuntimeMailConfig(settings) {
  */
 async function dispatchSingleEmail({ settings, toEmail, toName, subject, html }) {
   const cfg = resolveRuntimeMailConfig(settings);
+
+  if (cfg.provider === 'gas') {
+    const res = await fetch(cfg.gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      redirect: 'follow',
+      body: JSON.stringify({
+        secret: cfg.gasSecret,
+        to: toEmail,
+        subject,
+        html,
+        fromName: cfg.fromName
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const text = await res.text();
+    let parsed = null;
+    try { parsed = JSON.parse(text); } catch {}
+    if (!res.ok || (parsed && parsed.ok === false)) {
+      throw new Error(parsed?.error || `Google Script Mail Error (HTTP ${res.status})`);
+    }
+    return;
+  }
 
   if (cfg.provider === 'brevo') {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
