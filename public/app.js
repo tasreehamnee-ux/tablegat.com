@@ -1540,11 +1540,11 @@
       btn.addEventListener('click', async () => {
         const uid = btn.getAttribute('data-approve-user');
         try {
-          await api(`/api/admin/users/${uid}`, {
+          const res = await api(`/api/admin/users/${uid}`, {
             method: 'PATCH',
             body: { status: 'approved' }
           });
-          showToast('تمت الموافقة وتفعيل حساب المشترك.', 'success');
+          showToast(res.message || 'تمت الموافقة وتفعيل حساب المشترك.', res.email_result?.status === 'failed' ? 'error' : 'success');
           await loadAdminCoreData();
           render();
         } catch (err) {

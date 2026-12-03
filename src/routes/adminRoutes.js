@@ -167,12 +167,26 @@ router.post('/users', async (req, res, next) => {
       group_ids
     });
 
-    // Optional approval/welcome email (awaited so it completes reliably on Vercel Serverless)
-    await sendAccountApprovedEmail(created).catch(() => {});
+    // Create welcome in-app notification + send & log approval email
+    const welcomeNotif = await store.createNotification({
+      user_id: created.id,
+      announcement_id: null,
+      title: 'تم تفعيل حسابك في البوابة',
+      message: 'مرحباً بك، يمكنك الآن الاطلاع على التبليغات وتنزيل الكتب الرسمية الخاصة بك.',
+      email_status: 'pending',
+      recipient_email: created.email,
+      recipient_name: created.full_name
+    });
+    const emailRes = await sendAccountApprovedEmail(created, welcomeNotif.id).catch((e) => ({ status: 'failed', error: e.message }));
 
     res.status(201).json({
-      message: 'تمت إضافة المشترك وتفعيل حسابه بنجاح.',
-      user: sanitizeUserForAdmin(created)
+      message: emailRes.status === 'sent'
+        ? 'تمت إضافة المشترك وتفعيل حسابه وإرسال إشعار بريدي له بنجاح.'
+        : emailRes.status === 'failed'
+          ? `تمت إضافة المشترك، لكن تعذر إرسال الإشعار البريدي: ${emailRes.error}`
+          : 'تمت إضافة المشترك وتفعيل حسابه بنجاح.',
+      user: sanitizeUserForAdmin(created),
+      email_result: emailRes
     });
   } catch (err) {
     next(err);
@@ -231,13 +245,28 @@ router.patch('/users/:id', async (req, res, next) => {
       await store.deleteUserSessions(target.id);
     }
 
+    let emailRes = null;
     if (newlyApproved) {
-      await sendAccountApprovedEmail(updated).catch(() => {});
+      const approveNotif = await store.createNotification({
+        user_id: updated.id,
+        announcement_id: null,
+        title: 'تمت الموافقة على طلب انضمامك',
+        message: 'تم تفعيل حسابك من قبل الإدارة. يمكنك الآن متابعة التبليغات والكتب الرسمية.',
+        email_status: 'pending',
+        recipient_email: updated.email,
+        recipient_name: updated.full_name
+      });
+      emailRes = await sendAccountApprovedEmail(updated, approveNotif.id).catch((e) => ({ status: 'failed', error: e.message }));
     }
 
     res.json({
-      message: 'تم تحديث بيانات المشترك بنجاح.',
-      user: sanitizeUserForAdmin(updated)
+      message: newlyApproved && emailRes?.status === 'sent'
+        ? 'تمت الموافقة على المشترك وإرسال إشعار التفعيل إلى بريده بنجاح.'
+        : newlyApproved && emailRes?.status === 'failed'
+          ? `تمت الموافقة على المشترك، لكن تعذر إرسال البريد: ${emailRes.error}`
+          : 'تم تحديث بيانات المشترك بنجاح.',
+      user: sanitizeUserForAdmin(updated),
+      ...(emailRes ? { email_result: emailRes } : {})
     });
   } catch (err) {
     next(err);

@@ -4,6 +4,7 @@ const multer = require('multer');
 const rateLimit = require('express-rate-limit');
 const { getStore } = require('../db');
 const { saveAttachmentFile } = require('../storage');
+const { sendRegistrationReceivedEmail } = require('../mailer');
 const {
   setSessionCookie,
   clearSessionCookie,
@@ -120,6 +121,18 @@ router.post('/auth/register', authLimiter, idUpload.single('id_document'), async
 
     const session = await store.createSession(user.id);
     setSessionCookie(res, session.token);
+
+    // Log & send confirmation email to newly registered subscriber
+    const regNotif = await store.createNotification({
+      user_id: user.id,
+      announcement_id: null,
+      title: 'تم استلام طلب انضمامك',
+      message: 'طلبك قيد المراجعة لدى الإدارة وسيصلك إشعار فور التفعيل.',
+      email_status: 'pending',
+      recipient_email: user.email,
+      recipient_name: user.full_name
+    });
+    await sendRegistrationReceivedEmail(user, regNotif.id).catch(() => {});
 
     res.status(201).json({
       message: 'تم إرسال طلب الانضمام بنجاح. حسابك الآن بانتظار مراجعة وموافقة الأدمن.',

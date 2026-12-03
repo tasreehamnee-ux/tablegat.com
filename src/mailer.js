@@ -71,6 +71,28 @@ function buildAnnouncementEmailHtml({ settings, recipient, announcement }) {
 </html>`;
 }
 
+function buildRegistrationReceivedEmailHtml({ settings, recipient }) {
+  const siteUrl = (settings.site_url || 'http://localhost:3000').replace(/\/+$/, '');
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#F4F6F9;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1E293B;direction:rtl;">
+  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
+    <div style="background:#0F2942;color:#FFFFFF;padding:22px 26px;">
+      <h1 style="margin:0;font-size:19px;">${escapeHtml(settings.site_name)}</h1>
+    </div>
+    <div style="padding:26px;">
+      <p style="font-size:15px;margin-top:0;">مرحباً <strong>${escapeHtml(recipient.full_name)}</strong>،</p>
+      <p style="font-size:14px;line-height:1.8;color:#334155;">تم استلام طلب انضمامك بنجاح وهو الآن قيد المراجعة من قبل الإدارة. سيصلك إشعار بريدي فور الموافقة على حسابك وتفعيله.</p>
+      <div style="text-align:center;margin:24px 0;">
+        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#0F2942;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">زيارة البوابة</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 function buildApprovalEmailHtml({ settings, recipient }) {
   const siteUrl = (settings.site_url || 'http://localhost:3000').replace(/\/+$/, '');
   return `<!DOCTYPE html>
@@ -163,8 +185,9 @@ async function dispatchSingleEmail({ settings, toEmail, toName, subject, html })
     const text = await res.text();
     let parsed = null;
     try { parsed = JSON.parse(text); } catch {}
-    if (!res.ok || (parsed && parsed.ok === false)) {
-      throw new Error(parsed?.error || `Google Script Mail Error (HTTP ${res.status})`);
+    if (!res.ok || !parsed || parsed.ok !== true) {
+      const snippet = text ? text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) : '';
+      throw new Error(parsed?.error || `استجابة غير صالحة من Google Script (HTTP ${res.status}): ${snippet}`);
     }
     return;
   }
@@ -279,11 +302,53 @@ async function sendIndividualAnnouncementEmail({ recipient, announcement, notifi
   }
 }
 
-async function sendAccountApprovedEmail(recipient) {
+async function sendRegistrationReceivedEmail(recipient, notificationId = null) {
   const store = getStore();
   const settings = await store.getSettings();
   const cfg = resolveRuntimeMailConfig(settings);
-  if (!cfg.enabled) return { status: 'simulated' };
+  if (!cfg.enabled) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, {
+        email_status: 'simulated',
+        email_error: 'خدمة البريد غير مفعّلة على الخادم حالياً'
+      });
+    }
+    return { status: 'simulated' };
+  }
+
+  try {
+    await dispatchSingleEmail({
+      settings,
+      toEmail: recipient.email,
+      toName: recipient.full_name,
+      subject: `تم استلام طلب انضمامك في ${settings.site_name}`,
+      html: buildRegistrationReceivedEmailHtml({ settings, recipient })
+    });
+    if (notificationId) {
+      await store.updateNotification(notificationId, { email_status: 'sent', email_error: null });
+    }
+    return { status: 'sent' };
+  } catch (err) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, { email_status: 'failed', email_error: err.message });
+    }
+    return { status: 'failed', error: err.message };
+  }
+}
+
+async function sendAccountApprovedEmail(recipient, notificationId = null) {
+  const store = getStore();
+  const settings = await store.getSettings();
+  const cfg = resolveRuntimeMailConfig(settings);
+  if (!cfg.enabled) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, {
+        email_status: 'simulated',
+        email_error: 'خدمة البريد غير مفعّلة على الخادم حالياً'
+      });
+    }
+    return { status: 'simulated' };
+  }
 
   try {
     await dispatchSingleEmail({
@@ -293,8 +358,14 @@ async function sendAccountApprovedEmail(recipient) {
       subject: `تم تفعيل حسابك في ${settings.site_name}`,
       html: buildApprovalEmailHtml({ settings, recipient })
     });
+    if (notificationId) {
+      await store.updateNotification(notificationId, { email_status: 'sent', email_error: null });
+    }
     return { status: 'sent' };
   } catch (err) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, { email_status: 'failed', email_error: err.message });
+    }
     return { status: 'failed', error: err.message };
   }
 }
@@ -321,6 +392,7 @@ async function sendTestEmail(targetEmail) {
 
 module.exports = {
   sendIndividualAnnouncementEmail,
+  sendRegistrationReceivedEmail,
   sendAccountApprovedEmail,
   sendTestEmail
 };
