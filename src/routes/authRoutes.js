@@ -1,7 +1,9 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const multer = require('multer');
 const rateLimit = require('express-rate-limit');
 const { getStore } = require('../db');
+const { saveAttachmentFile } = require('../storage');
 const {
   setSessionCookie,
   clearSessionCookie,
@@ -10,6 +12,21 @@ const {
 } = require('../auth');
 
 const router = express.Router();
+
+const idUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 1, fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const ok = mime.startsWith('image/') || mime === 'application/pdf' || /\.(png|jpg|jpeg|webp|pdf)$/i.test(file.originalname || '');
+    if (!ok) {
+      return cb(new Error('يرجى رفع صورة (JPG/PNG) أو ملف PDF للهوية الوزارية أو البطاقة الموحدة فقط.'));
+    }
+    cb(null, true);
+  }
+});
+
+const VALID_ID_TYPES = ['الهوية الوزارية', 'البطاقة الموحدة'];
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -36,7 +53,7 @@ router.get('/public/config', async (req, res, next) => {
   }
 });
 
-router.post('/auth/register', authLimiter, async (req, res, next) => {
+router.post('/auth/register', authLimiter, idUpload.single('id_document'), async (req, res, next) => {
   try {
     const store = getStore();
     const settings = await store.getSettings();
@@ -46,14 +63,26 @@ router.post('/auth/register', authLimiter, async (req, res, next) => {
       });
     }
 
-    const full_name = String(req.body.full_name || '').trim();
+    const full_name = String(req.body.full_name || '').trim().replace(/\s+/g, ' ');
+    const department = String(req.body.department ?? req.body.department_note ?? '').trim();
+    const id_type = String(req.body.id_type || '').trim();
+    const id_number = String(req.body.id_number || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
     const phone = String(req.body.phone || '').trim();
-    const department_note = String(req.body.department_note || '').trim();
     const password = String(req.body.password || '');
 
-    if (full_name.length < 2) {
-      return res.status(400).json({ error: 'يرجى إدخال الاسم الكامل بشكل صحيح.' });
+    const nameParts = full_name.split(' ').filter(Boolean);
+    if (nameParts.length < 4) {
+      return res.status(400).json({ error: 'يرجى إدخال الاسم الرباعي واللقب كاملاً (أربع مقاطع على الأقل).' });
+    }
+    if (department.length < 2) {
+      return res.status(400).json({ error: 'يرجى إدخال اسم القسم.' });
+    }
+    if (!VALID_ID_TYPES.includes(id_type)) {
+      return res.status(400).json({ error: 'يرجى اختيار نوع الهوية (الهوية الوزارية أو البطاقة الموحدة).' });
+    }
+    if (id_number.length < 3) {
+      return res.status(400).json({ error: 'يرجى إدخال رقم الهوية الوزارية أو البطاقة الموحدة بشكل صحيح.' });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
@@ -67,12 +96,21 @@ router.post('/auth/register', authLimiter, async (req, res, next) => {
       return res.status(409).json({ error: 'هذا البريد الإلكتروني مسجّل مسبقاً.' });
     }
 
+    let id_document = null;
+    if (req.file) {
+      id_document = await saveAttachmentFile(req.file);
+    }
+
     const password_hash = await bcrypt.hash(password, 10);
     const user = await store.createUser({
       full_name,
       email,
       phone,
-      department_note,
+      department,
+      department_note: department,
+      id_type,
+      id_number,
+      id_document,
       password_hash,
       role: 'subscriber',
       status: 'pending',
@@ -83,7 +121,7 @@ router.post('/auth/register', authLimiter, async (req, res, next) => {
     setSessionCookie(res, session.token);
 
     res.status(201).json({
-      message: 'تم إرسال طلب الانضمام بنجاح. حسابك الآن بانتظار موافقة الأدمن.',
+      message: 'تم إرسال طلب الانضمام بنجاح. حسابك الآن بانتظار مراجعة وموافقة الأدمن.',
       user: sanitizeUserForSelf(user)
     });
   } catch (err) {

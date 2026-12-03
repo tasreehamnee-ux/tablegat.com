@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const { getStore, getFirebaseStatus } = require('../db');
 const { requireAdmin, canUserAccessAnnouncement, sanitizeUserForAdmin } = require('../auth');
-const { saveAttachmentFile, deleteAttachmentFile } = require('../storage');
+const { saveAttachmentFile, deleteAttachmentFile, getAttachmentReadStream } = require('../storage');
 const {
   sendIndividualAnnouncementEmail,
   sendAccountApprovedEmail,
@@ -127,15 +127,17 @@ router.get('/users', async (req, res, next) => {
 
 router.post('/users', async (req, res, next) => {
   try {
-    const full_name = String(req.body.full_name || '').trim();
+    const full_name = String(req.body.full_name || '').trim().replace(/\s+/g, ' ');
     const email = String(req.body.email || '').trim().toLowerCase();
     const phone = String(req.body.phone || '').trim();
-    const department_note = String(req.body.department_note || '').trim();
+    const department = String(req.body.department ?? req.body.department_note ?? '').trim();
+    const id_type = String(req.body.id_type || '').trim();
+    const id_number = String(req.body.id_number || '').trim();
     const password = String(req.body.password || '');
     const group_ids = Array.isArray(req.body.group_ids) ? req.body.group_ids.map(String) : [];
 
     if (full_name.length < 2) {
-      return res.status(400).json({ error: 'يرجى إدخال الاسم الكامل للمشترك.' });
+      return res.status(400).json({ error: 'يرجى إدخال الاسم الرباعي واللقب للمشترك.' });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
@@ -155,7 +157,10 @@ router.post('/users', async (req, res, next) => {
       full_name,
       email,
       phone,
-      department_note,
+      department,
+      department_note: department,
+      id_type,
+      id_number,
       password_hash,
       role: 'subscriber',
       status: 'approved',
@@ -184,12 +189,18 @@ router.patch('/users/:id', async (req, res, next) => {
 
     const patch = {};
     if (req.body.full_name !== undefined) {
-      const name = String(req.body.full_name).trim();
-      if (name.length < 2) return res.status(400).json({ error: 'الاسم الكامل قصير جداً.' });
+      const name = String(req.body.full_name).trim().replace(/\s+/g, ' ');
+      if (name.length < 2) return res.status(400).json({ error: 'الاسم الرباعي واللقب قصير جداً.' });
       patch.full_name = name;
     }
     if (req.body.phone !== undefined) patch.phone = String(req.body.phone).trim();
-    if (req.body.department_note !== undefined) patch.department_note = String(req.body.department_note).trim();
+    if (req.body.department !== undefined || req.body.department_note !== undefined) {
+      const dept = String(req.body.department ?? req.body.department_note ?? '').trim();
+      patch.department = dept;
+      patch.department_note = dept;
+    }
+    if (req.body.id_type !== undefined) patch.id_type = String(req.body.id_type).trim();
+    if (req.body.id_number !== undefined) patch.id_number = String(req.body.id_number).trim();
     if (Array.isArray(req.body.group_ids)) {
       patch.group_ids = req.body.group_ids.map(String);
     }
@@ -233,12 +244,41 @@ router.patch('/users/:id', async (req, res, next) => {
   }
 });
 
+// Admin-only secure viewer for subscriber's Ministerial ID / Unified National Card
+router.get('/users/:id/id-document', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const target = await store.getUserById(req.params.id);
+    if (!target || !target.id_document) {
+      return res.status(404).json({ error: 'لا توجد صورة هوية مرفقة لهذا المشترك.' });
+    }
+    const stream = await getAttachmentReadStream(target.id_document);
+    if (!stream) {
+      return res.status(404).json({ error: 'ملف الهوية غير متوفر حالياً.' });
+    }
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    const encoded = encodeURIComponent(target.id_document.original_name || 'id-document');
+    res.setHeader('Content-Type', target.id_document.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `${disposition}; filename="id-document"; filename*=UTF-8''${encoded}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    stream.on('error', (err) => {
+      if (!res.headersSent) next(err);
+    });
+    stream.pipe(res);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete('/users/:id', async (req, res, next) => {
   try {
     const store = getStore();
     const target = await store.getUserById(req.params.id);
     if (!target || target.role === 'admin') {
       return res.status(404).json({ error: 'المشترك غير موجود.' });
+    }
+    if (target.id_document) {
+      await deleteAttachmentFile(target.id_document);
     }
     await store.deleteUser(target.id);
     res.json({ message: 'تم حذف المشترك بنجاح.' });

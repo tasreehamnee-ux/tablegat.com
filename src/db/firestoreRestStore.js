@@ -261,12 +261,17 @@ class FirestoreRestStore {
 
   async createUser(data) {
     const id = genId();
+    const dept = String(data.department ?? data.department_note ?? '').trim();
     const user = {
       id,
       full_name: String(data.full_name || '').trim(),
       email: String(data.email || '').trim().toLowerCase(),
       phone: String(data.phone || '').trim(),
-      department_note: String(data.department_note || '').trim(),
+      department: dept,
+      department_note: dept,
+      id_type: String(data.id_type || '').trim(),
+      id_number: String(data.id_number || '').trim(),
+      id_document: data.id_document || null,
       password_hash: data.password_hash,
       role: data.role || 'subscriber',
       status: data.status || 'pending',
