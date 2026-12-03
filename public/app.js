@@ -405,9 +405,9 @@
                   </div>
                 </div>
                 <div class="form-group">
-                  <label class="form-label">صورة الهوية الوزارية أو البطاقة الموحدة (اختياري — صورة أو PDF)</label>
-                  <input type="file" name="id_document" class="form-control" accept="image/*,.pdf" />
-                  <div class="form-hint">تُعرض للأدمن فقط لغرض التحقق والموافقة على الطلب.</div>
+                  <label class="form-label">إرفاق صورة الهوية الوزارية أو البطاقة الموحدة * (إلزامي — صورة أو PDF)</label>
+                  <input type="file" name="id_document" class="form-control" accept="image/*,.pdf" required />
+                  <div class="form-hint">يجب إرفاق صورة واضحة للهوية الوزارية أو البطاقة الموحدة — تُعرض للأدمن فقط للتحقق والموافقة على طلبك.</div>
                 </div>
                 <div class="form-grid-2">
                   <div class="form-group">

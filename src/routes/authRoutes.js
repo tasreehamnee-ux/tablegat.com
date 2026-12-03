@@ -96,10 +96,11 @@ router.post('/auth/register', authLimiter, idUpload.single('id_document'), async
       return res.status(409).json({ error: 'هذا البريد الإلكتروني مسجّل مسبقاً.' });
     }
 
-    let id_document = null;
-    if (req.file) {
-      id_document = await saveAttachmentFile(req.file);
+    if (!req.file) {
+      return res.status(400).json({ error: 'يرجى إرفاق صورة الهوية الوزارية أو البطاقة الموحدة لإتمام طلب الانضمام.' });
     }
+
+    const id_document = await saveAttachmentFile(req.file);
 
     const password_hash = await bcrypt.hash(password, 10);
     const user = await store.createUser({
