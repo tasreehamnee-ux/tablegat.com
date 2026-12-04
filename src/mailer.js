@@ -455,10 +455,59 @@ async function sendTestEmail(targetEmail) {
   });
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Dispatches individual 1-to-1 emails safely without triggering Google Apps Script
+ * simultaneous-invocation throttling. Runs strictly sequentially with a brief pause
+ * and 1 automatic retry on transient errors.
+ */
+async function dispatchEmailQueue(items, sendOneFn) {
+  const summary = { sent: 0, simulated: 0, failed: 0, errors: [] };
+  if (!Array.isArray(items) || items.length === 0) return summary;
+
+  for (let i = 0; i < items.length; i++) {
+    let result;
+    try {
+      result = await sendOneFn(items[i]);
+    } catch (err) {
+      result = { status: 'failed', error: err.message };
+    }
+
+    // Automatic single retry on transient failure (e.g. Google Apps Script burst throttle)
+    if (result?.status === 'failed') {
+      await sleep(1400);
+      try {
+        result = await sendOneFn(items[i]);
+      } catch (err) {
+        result = { status: 'failed', error: err.message };
+      }
+    }
+
+    const st = result?.status || 'failed';
+    if (st === 'sent') summary.sent += 1;
+    else if (st === 'simulated') summary.simulated += 1;
+    else {
+      summary.failed += 1;
+      if (result?.error) summary.errors.push(result.error);
+    }
+
+    // Brief spacing between individual emails so Gmail / Apps Script never rate-limits
+    if (i < items.length - 1 && st !== 'simulated') {
+      await sleep(450);
+    }
+  }
+
+  return summary;
+}
+
 module.exports = {
   sendIndividualAnnouncementEmail,
   sendRegistrationReceivedEmail,
   sendAccountApprovedEmail,
   sendPrivateMessageEmail,
-  sendTestEmail
+  sendTestEmail,
+  dispatchEmailQueue
 };

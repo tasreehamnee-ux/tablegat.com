@@ -9,7 +9,8 @@ const {
   sendIndividualAnnouncementEmail,
   sendAccountApprovedEmail,
   sendPrivateMessageEmail,
-  sendTestEmail
+  sendTestEmail,
+  dispatchEmailQueue
 } = require('../mailer');
 const { pushEventToUser } = require('../sse');
 
@@ -569,33 +570,24 @@ router.post('/announcements', upload.array('attachments', 10), async (req, res, 
       });
     }
 
-    // Dispatch strictly individual 1-to-1 emails BEFORE ending the response
-    // (critical on Vercel Serverless where post-response timers are terminated!)
-    const emailSummary = { sent: 0, simulated: 0, failed: 0 };
-    if (sendEmail && createdNotifs.length > 0) {
-      const BATCH_SIZE = 8;
-      for (let i = 0; i < createdNotifs.length; i += BATCH_SIZE) {
-        const batch = createdNotifs.slice(i, i + BATCH_SIZE);
-        const results = await Promise.allSettled(
-          batch.map(({ notif, recipient }) =>
-            sendIndividualAnnouncementEmail({
-              recipient,
-              announcement,
-              notificationId: notif.id
-            })
-          )
-        );
-        for (const r of results) {
-          const st = r.status === 'fulfilled' ? r.value?.status : 'failed';
-          if (st === 'sent') emailSummary.sent += 1;
-          else if (st === 'simulated') emailSummary.simulated += 1;
-          else emailSummary.failed += 1;
-        }
-      }
-    }
+    // Dispatch strictly individual 1-to-1 emails sequentially with retry
+    // (prevents Google Apps Script concurrency drops when notifying multiple members!)
+    const emailSummary = sendEmail && createdNotifs.length > 0
+      ? await dispatchEmailQueue(createdNotifs, ({ notif, recipient }) =>
+          sendIndividualAnnouncementEmail({
+            recipient,
+            announcement,
+            notificationId: notif.id
+          })
+        )
+      : { sent: 0, simulated: 0, failed: 0, errors: [] };
+
+    const emailNote = sendEmail && recipients.length > 0 && emailSummary.failed > 0
+      ? ` (تم إرسال البريد إلى ${emailSummary.sent}، وتعذر إلى ${emailSummary.failed})`
+      : '';
 
     res.status(201).json({
-      message: `تم نشر التبليغ بنجاح وإرسال الإشعارات الفردية إلى (${recipients.length}) مشترك.`,
+      message: `تم نشر التبليغ بنجاح وإرسال الإشعارات الفردية إلى (${recipients.length}) مشترك.${emailNote}`,
       announcement,
       recipient_count: recipients.length,
       email_summary: emailSummary
@@ -963,34 +955,27 @@ router.post('/messages/send', upload.single('attachment'), async (req, res, next
       dispatchQueue.push({ recipient, notif, msg });
     }
 
-    const emailSummary = { sent: 0, simulated: 0, failed: 0 };
-    if (sendEmail && dispatchQueue.length > 0) {
-      const BATCH_SIZE = 8;
-      for (let i = 0; i < dispatchQueue.length; i += BATCH_SIZE) {
-        const batch = dispatchQueue.slice(i, i + BATCH_SIZE);
-        const results = await Promise.allSettled(
-          batch.map(({ recipient, notif }) =>
-            sendPrivateMessageEmail({
-              recipient,
-              messageBody: body,
-              hasAttachment: Boolean(req.file),
-              notificationId: notif.id
-            })
-          )
-        );
-        for (const r of results) {
-          const st = r.status === 'fulfilled' ? r.value?.status : 'failed';
-          if (st === 'sent') emailSummary.sent += 1;
-          else if (st === 'simulated') emailSummary.simulated += 1;
-          else emailSummary.failed += 1;
-        }
-      }
-    }
+    const emailSummary = sendEmail && dispatchQueue.length > 0
+      ? await dispatchEmailQueue(dispatchQueue, ({ recipient, notif }) =>
+          sendPrivateMessageEmail({
+            recipient,
+            messageBody: body,
+            hasAttachment: Boolean(req.file),
+            notificationId: notif.id
+          })
+        )
+      : { sent: 0, simulated: 0, failed: 0, errors: [] };
+
+    const emailNote = sendEmail && recipients.length > 0 && emailSummary.sent > 0
+      ? ` (وصل الإشعار البريدي إلى ${emailSummary.sent} من ${recipients.length})`
+      : sendEmail && emailSummary.failed > 0
+        ? ` (تعذر إرسال البريد إلى ${emailSummary.failed} مشترك — راجع سجل البريد)`
+        : '';
 
     res.status(201).json({
-      message: recipients.length === 1
+      message: (recipients.length === 1
         ? 'تم إرسال الرسالة المستقلة إلى المشترك بنجاح.'
-        : `تم إرسال الرسالة بشكل مستقل إلى (${recipients.length}) مشترك، وسيصل رد كل مشترك في محادثته الخاصة.`,
+        : `تم إرسال الرسالة بشكل مستقل إلى (${recipients.length}) مشترك، وسيصل رد كل مشترك في محادثته الخاصة.`) + emailNote,
       recipient_count: recipients.length,
       email_summary: emailSummary
     });
