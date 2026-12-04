@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const { getStore, getFirebaseStatus } = require('../db');
@@ -701,12 +702,13 @@ router.delete('/announcements/:id', async (req, res, next) => {
   }
 });
 
-// ===== Independent 1-to-1 Private Messaging Center (Admin <-> Each Member) =====
+// ===== Independent 1-to-1 Private Messaging Center (Admin <-> Each Member + Group Broadcast Chats) =====
 router.get('/messages/threads', async (req, res, next) => {
   try {
     const store = getStore();
-    const [users, allMessages] = await Promise.all([
+    const [users, groups, allMessages] = await Promise.all([
       store.listUsers(),
+      store.listGroups(),
       store.listAllMessages()
     ]);
 
@@ -746,7 +748,122 @@ router.get('/messages/threads', async (req, res, next) => {
       return String(a.full_name).localeCompare(String(b.full_name), 'ar');
     });
 
-    res.json({ threads, total_unread });
+    // Build Group Broadcast Chat summaries (All Members + every Secret Group)
+    function summarizeGroupChat(groupKey, name, memberList) {
+      const memberIds = new Set(memberList.map((u) => u.id));
+      const matchingBroadcasts = allMessages.filter(
+        (m) => m.sender_role === 'admin' && m.broadcast_group_id &&
+          m.broadcast_group_id.split(',').includes(groupKey)
+      );
+      const lastBroadcast = matchingBroadcasts.length ? matchingBroadcasts[matchingBroadcasts.length - 1] : null;
+      const unreadReplies = allMessages.filter(
+        (m) => m.sender_role === 'subscriber' && !m.is_read_by_recipient && memberIds.has(m.subscriber_id)
+      ).length;
+      return {
+        group_key: groupKey,
+        name,
+        member_count: memberList.length,
+        unread_replies: unreadReplies,
+        last_message: lastBroadcast ? (lastBroadcast.body || (lastBroadcast.attachment ? `ملف مرفق: ${lastBroadcast.attachment.original_name}` : '')) : '',
+        last_message_at: lastBroadcast ? lastBroadcast.created_at : null
+      };
+    }
+
+    const group_threads = [
+      summarizeGroupChat('all', 'جميع الأعضاء المعتمدين (الكروب العام)', subscribers),
+      ...groups.map((g) => {
+        const members = subscribers.filter((u) => Array.isArray(u.group_ids) && u.group_ids.includes(g.id));
+        return summarizeGroupChat(g.id, g.name, members);
+      })
+    ];
+
+    res.json({ threads, group_threads, total_unread });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/messages/groups/:groupKey', async (req, res, next) => {
+  try {
+    const groupKey = String(req.params.groupKey || 'all');
+    const store = getStore();
+    const [users, groups, allMessages] = await Promise.all([
+      store.listUsers(),
+      store.listGroups(),
+      store.listAllMessages()
+    ]);
+
+    const subscribers = users.filter((u) => u.role === 'subscriber' && u.status === 'approved');
+    let groupName = 'جميع الأعضاء المعتمدين (الكروب العام)';
+    let members = subscribers;
+
+    if (groupKey !== 'all') {
+      const grp = groups.find((g) => g.id === groupKey);
+      if (!grp) return res.status(404).json({ error: 'المجموعة غير موجودة.' });
+      groupName = grp.name;
+      members = subscribers.filter((u) => Array.isArray(u.group_ids) && u.group_ids.includes(grp.id));
+    }
+
+    const memberMap = new Map(members.map((u) => [u.id, u]));
+
+    // Deduplicate admin broadcast messages sent to this group
+    const broadcastMap = new Map();
+    for (const m of allMessages) {
+      if (
+        m.sender_role === 'admin' &&
+        m.broadcast_group_id &&
+        m.broadcast_group_id.split(',').includes(groupKey)
+      ) {
+        const bid = m.broadcast_id || m.id;
+        if (!broadcastMap.has(bid)) {
+          broadcastMap.set(bid, {
+            id: m.id,
+            broadcast_id: bid,
+            sender_role: 'admin',
+            body: m.body,
+            attachment: m.attachment || null,
+            created_at: m.created_at,
+            recipient_count: 1,
+            read_count: m.is_read_by_recipient ? 1 : 0
+          });
+        } else {
+          const entry = broadcastMap.get(bid);
+          entry.recipient_count += 1;
+          if (m.is_read_by_recipient) entry.read_count += 1;
+        }
+      }
+    }
+
+    // Include independent replies from members of this group (Admin-only view!)
+    const memberReplies = allMessages
+      .filter((m) => m.sender_role === 'subscriber' && memberMap.has(m.subscriber_id))
+      .map((m) => {
+        const u = memberMap.get(m.subscriber_id);
+        return {
+          id: m.id,
+          sender_role: 'subscriber',
+          subscriber_id: u.id,
+          subscriber_name: u.full_name,
+          subscriber_department: u.department || u.department_note || '',
+          body: m.body,
+          attachment: m.attachment || null,
+          is_read_by_recipient: Boolean(m.is_read_by_recipient),
+          created_at: m.created_at
+        };
+      });
+
+    const timeline = [...broadcastMap.values(), ...memberReplies].sort((a, b) =>
+      String(a.created_at || '').localeCompare(String(b.created_at || ''))
+    );
+
+    res.json({
+      group: {
+        group_key: groupKey,
+        name: groupName,
+        member_count: members.length
+      },
+      messages: timeline
+    });
   } catch (err) {
     next(err);
   }
@@ -801,6 +918,14 @@ router.post('/messages/send', upload.single('attachment'), async (req, res, next
       return res.status(400).json({ error: 'لا يوجد مشتركون معتمدون ضمن النطاق المحدد.' });
     }
 
+    const isGroupBroadcast = target_type === 'all' || target_type === 'groups';
+    const broadcast_id = isGroupBroadcast ? crypto.randomUUID() : null;
+    const broadcast_group_id = target_type === 'all'
+      ? 'all'
+      : target_type === 'groups'
+        ? target_group_ids.join(',')
+        : null;
+
     const dispatchQueue = [];
     for (const recipient of recipients) {
       let attachment = null;
@@ -813,7 +938,9 @@ router.post('/messages/send', upload.single('attachment'), async (req, res, next
         sender_role: 'admin',
         sender_id: req.user.id,
         body,
-        attachment
+        attachment,
+        broadcast_id,
+        broadcast_group_id
       });
 
       const notif = await store.createNotification({

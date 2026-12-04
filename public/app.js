@@ -28,9 +28,13 @@
     adminGroups: [],
     adminAnnouncements: [],
     adminMessageThreads: [],
+    adminGroupThreads: [],
     adminTotalUnreadMsgs: 0,
+    adminSelectedChatMode: 'group', // 'group' | 'user'
+    adminSelectedGroupKey: 'all',
     adminSelectedThreadUserId: null,
     adminActiveMessages: [],
+    adminActiveGroupInfo: null,
     adminThreadSearch: '',
     adminComposeTargetType: 'all',
     adminEmailLogs: [],
@@ -202,8 +206,12 @@
       if (state.user?.role === 'admin') {
         const prevUnread = state.adminTotalUnreadMsgs;
         await loadAdminMessageThreads();
-        if (state.adminTab === 'messages' && state.adminSelectedThreadUserId) {
-          await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+        if (state.adminTab === 'messages') {
+          if (state.adminSelectedChatMode === 'group' && state.adminSelectedGroupKey) {
+            await loadAdminGroupConversation(state.adminSelectedGroupKey);
+          } else if (state.adminSelectedThreadUserId) {
+            await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+          }
         }
         if (state.adminTotalUnreadMsgs > prevUnread) {
           showToast('وصل رد جديد من أحد الأعضاء في المراسلة الخاصة.', 'info');
@@ -291,8 +299,12 @@
         try {
           const payload = JSON.parse(evt.data);
           await loadAdminMessageThreads();
-          if (state.adminTab === 'messages' && state.adminSelectedThreadUserId === payload.subscriber_id) {
-            await loadAdminThreadConversation(payload.subscriber_id);
+          if (state.adminTab === 'messages') {
+            if (state.adminSelectedChatMode === 'group' && state.adminSelectedGroupKey) {
+              await loadAdminGroupConversation(state.adminSelectedGroupKey);
+            } else if (state.adminSelectedThreadUserId === payload.subscriber_id) {
+              await loadAdminThreadConversation(payload.subscriber_id);
+            }
           }
           showToast(`رد جديد في المراسلة من ${payload.subscriber_name}`, 'info');
           playAlertTone();
@@ -339,7 +351,16 @@
   async function loadAdminMessageThreads() {
     const res = await api('/api/admin/messages/threads');
     state.adminMessageThreads = res.threads || [];
+    state.adminGroupThreads = res.group_threads || [];
     state.adminTotalUnreadMsgs = res.total_unread || 0;
+  }
+
+  async function loadAdminGroupConversation(groupKey) {
+    const res = await api(`/api/admin/messages/groups/${encodeURIComponent(groupKey || 'all')}`);
+    state.adminSelectedChatMode = 'group';
+    state.adminSelectedGroupKey = res.group.group_key;
+    state.adminActiveGroupInfo = res.group;
+    state.adminActiveMessages = res.messages || [];
   }
 
   async function loadAdminThreadConversation(userId) {
@@ -348,6 +369,7 @@
       return;
     }
     const res = await api(`/api/admin/messages/threads/${userId}`);
+    state.adminSelectedChatMode = 'user';
     state.adminSelectedThreadUserId = userId;
     state.adminActiveMessages = res.messages || [];
     await loadAdminMessageThreads();
@@ -367,6 +389,7 @@
     state.adminGroups = groupsRes.groups || [];
     state.adminAnnouncements = annRes.announcements || [];
     state.adminMessageThreads = msgRes.threads || [];
+    state.adminGroupThreads = msgRes.group_threads || [];
     state.adminTotalUnreadMsgs = msgRes.total_unread || 0;
   }
 
@@ -400,8 +423,12 @@
       if (state.adminTab === 'settings') {
         await loadAdminSettingsAndLogs();
       }
-      if (state.adminTab === 'messages' && state.adminSelectedThreadUserId) {
-        await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+      if (state.adminTab === 'messages') {
+        if (state.adminSelectedChatMode === 'group') {
+          await loadAdminGroupConversation(state.adminSelectedGroupKey || 'all');
+        } else if (state.adminSelectedThreadUserId) {
+          await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+        }
       }
       startSSE();
     } else if (state.user.status === 'approved') {
@@ -1445,43 +1472,98 @@
     `;
   }
 
+  function renderAdminGroupBubble(msg) {
+    const isAdmin = msg.sender_role === 'admin';
+    const att = msg.attachment;
+    const canPreview = att && (String(att.mime_type || '').includes('pdf') || String(att.mime_type || '').startsWith('image/'));
+    return `
+      <div class="chat-bubble ${isAdmin ? 'mine' : 'theirs'}">
+        <div class="chat-bubble-sender" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span>${isAdmin ? 'الإدارة (إرسال مستقل لأعضاء الكروب)' : `${esc(msg.subscriber_name || 'العضو')}${msg.subscriber_department ? ` — ${esc(msg.subscriber_department)}` : ''}`}</span>
+          ${!isAdmin && msg.subscriber_id ? `<button type="button" class="btn btn-outline btn-sm" style="padding:2px 9px;font-size:11.5px;" data-jump-user-chat="${esc(msg.subscriber_id)}">رد خاص</button>` : ''}
+        </div>
+        ${msg.body ? `<div class="chat-bubble-body">${esc(msg.body)}</div>` : ''}
+        ${att ? `
+          <div class="chat-bubble-att">
+            <span>${esc(att.original_name)} (${formatSize(att.size_bytes)})</span>
+            ${canPreview ? `<a href="/api/messages/attachments/${esc(att.id)}/preview" target="_blank" rel="noopener">معاينة</a>` : ''}
+            <a href="/api/messages/attachments/${esc(att.id)}/download">تنزيل</a>
+          </div>
+        ` : ''}
+        <div class="chat-bubble-time">
+          ${formatDate(msg.created_at)}
+          ${isAdmin && msg.recipient_count ? ` — وصلت بشكل مستقل إلى ${msg.recipient_count} عضو (قرأها ${msg.read_count || 0})` : ''}
+        </div>
+      </div>
+    `;
+  }
+
   function renderAdminMessagesTab() {
     const q = state.adminThreadSearch.trim().toLowerCase();
+    const groupThreads = (state.adminGroupThreads || []).filter((g) => {
+      if (!q) return true;
+      return `${g.name}`.toLowerCase().includes(q);
+    });
     const threads = state.adminMessageThreads.filter((t) => {
       if (!q) return true;
       return `${t.full_name} ${t.email} ${t.department}`.toLowerCase().includes(q);
     });
 
-    const selected = state.adminMessageThreads.find((t) => t.user_id === state.adminSelectedThreadUserId) || null;
+    const isGroupMode = state.adminSelectedChatMode === 'group';
+    const selectedGroup = isGroupMode
+      ? (state.adminActiveGroupInfo || state.adminGroupThreads.find((g) => g.group_key === state.adminSelectedGroupKey) || null)
+      : null;
+    const selectedUser = !isGroupMode
+      ? (state.adminMessageThreads.find((t) => t.user_id === state.adminSelectedThreadUserId) || null)
+      : null;
 
     return `
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
           <div>
-            <h3 class="card-title">المراسلة الخاصة مع الأعضاء</h3>
-            <div style="font-size:12.5px;color:var(--slate-500);">تصل كل رسالة لكل عضو في محادثته الخاصة بشكل مستقل، ويرد كل عضو بشكل مستقل تماماً.</div>
+            <h3 class="card-title">المراسلة الخاصة ومحادثات الكروبات</h3>
+            <div style="font-size:12.5px;color:var(--slate-500);">عند الإرسال داخل أي كروب تصل الرسالة لكل عضو بشكل مستقل لوحده دون أن يعلم بباقي الأعضاء، ويرد كل عضو بشكل مستقل.</div>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-open-compose-msg">+ رسالة جديدة (لفرد أو مجموعة مستقلة)</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-compose-msg">+ رسالة جديدة</button>
         </div>
       </div>
 
       <div class="chat-layout">
         <div class="card thread-list-card">
           <div style="padding:12px;border-bottom:1px solid var(--slate-200);">
-            <input type="search" id="admin-thread-search" class="form-control" value="${esc(state.adminThreadSearch)}" placeholder="ابحث باسم العضو أو القسم..." />
+            <input type="search" id="admin-thread-search" class="form-control" value="${esc(state.adminThreadSearch)}" placeholder="ابحث باسم الكروب أو العضو أو القسم..." />
           </div>
           <div class="thread-list">
+            <div style="padding:8px 14px;background:var(--slate-100);font-size:12px;font-weight:800;color:var(--navy-800);border-bottom:1px solid var(--slate-200);">
+              محادثات الكروبات (إرسال مستقل لكل عضو)
+            </div>
+            ${groupThreads.map((g) => `
+              <button type="button" class="thread-item ${isGroupMode && state.adminSelectedGroupKey === g.group_key ? 'active' : ''}" data-select-group="${esc(g.group_key)}">
+                <div class="thread-item-top">
+                  <span class="thread-item-name">${esc(g.name)}</span>
+                  <span class="badge badge-navy">${g.member_count} عضو</span>
+                </div>
+                <div class="thread-item-preview">
+                  ${g.last_message ? `آخر رسالة: ${esc(g.last_message)}` : 'اضغط لفتح محادثة الكروب وإرسال رسالة مستقلة لجميع أعضائه'}
+                </div>
+                ${g.unread_replies > 0 ? `<div style="font-size:11.5px;color:var(--red-600);font-weight:700;margin-top:3px;">ردود جديدة غير مقروءة: ${g.unread_replies}</div>` : ''}
+              </button>
+            `).join('')}
+
+            <div style="padding:8px 14px;background:var(--slate-100);font-size:12px;font-weight:800;color:var(--navy-800);border-top:1px solid var(--slate-200);border-bottom:1px solid var(--slate-200);">
+              المحادثات الفردية للأعضاء (${threads.length})
+            </div>
             ${threads.length === 0 ? `
-              <div style="padding:28px 16px;text-align:center;color:var(--slate-500);font-size:13.5px;">لا يوجد أعضاء معتمدون بعد.</div>
+              <div style="padding:22px 16px;text-align:center;color:var(--slate-500);font-size:13px;">لا يوجد أعضاء معتمدون بعد.</div>
             ` : threads.map((t) => `
-              <button type="button" class="thread-item ${state.adminSelectedThreadUserId === t.user_id ? 'active' : ''}" data-select-thread="${esc(t.user_id)}">
+              <button type="button" class="thread-item ${!isGroupMode && state.adminSelectedThreadUserId === t.user_id ? 'active' : ''}" data-select-thread="${esc(t.user_id)}">
                 <div class="thread-item-top">
                   <span class="thread-item-name">${esc(t.full_name)}</span>
                   ${t.unread_count > 0 ? `<span class="nav-count">${t.unread_count}</span>` : ''}
                 </div>
                 ${t.department ? `<div style="font-size:11.5px;color:var(--navy-700);margin-bottom:2px;">${esc(t.department)}</div>` : ''}
                 <div class="thread-item-preview">
-                  ${t.last_message ? `${t.last_sender_role === 'admin' ? 'الإدارة: ' : 'العضو: '}${esc(t.last_message)}` : 'لا توجد رسائل بعد — اضغط لبدء المراسلة'}
+                  ${t.last_message ? `${t.last_sender_role === 'admin' ? 'الإدارة: ' : 'العضو: '}${esc(t.last_message)}` : 'لا توجد رسائل بعد'}
                 </div>
                 ${t.last_message_at ? `<div style="font-size:11px;color:var(--slate-500);margin-top:3px;">${formatDate(t.last_message_at)}</div>` : ''}
               </button>
@@ -1490,17 +1572,50 @@
         </div>
 
         <div class="card chat-panel">
-          ${!selected ? `
+          ${isGroupMode && selectedGroup ? `
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">${esc(selectedGroup.name)}</h3>
+                <div style="font-size:12px;color:var(--slate-500);">عدد الأعضاء المعتمدين: ${selectedGroup.member_count} — يستلم كل عضو الرسالة وحده بدون علم الآخرين، وتظهر ردودهم هنا للأدمن فقط.</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-admin-thread">تحديث</button>
+            </div>
+
+            <div class="chat-messages" id="admin-chat-scroll">
+              ${state.adminActiveMessages.length === 0 ? `
+                <div class="empty-state" style="padding:36px 16px;">
+                  <p style="margin:0;">لا توجد رسائل في هذا الكروب بعد. اكتب رسالة أدناه لتصل لكل عضو في الكروب بشكل مستقل تماماً.</p>
+                </div>
+              ` : state.adminActiveMessages.map(renderAdminGroupBubble).join('')}
+            </div>
+
+            <form id="admin-group-reply-form" class="chat-composer">
+              <div class="chat-composer-row">
+                <textarea name="body" class="form-control" placeholder="اكتب رسالة لتصل لكل عضو في (${esc(selectedGroup.name)}) بشكل مستقل لوحده..."></textarea>
+                <button type="submit" class="btn btn-primary">إرسال للكروب</button>
+              </div>
+              <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label style="font-size:12.5px;color:var(--slate-500);font-weight:700;">مرفق (اختياري):</label>
+                  <input type="file" name="attachment" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt" style="font-size:12px;" />
+                </div>
+                <label class="checkbox-line" style="font-size:12.5px;">
+                  <input type="checkbox" name="send_email" checked />
+                  إشعار بريدي فردي لكل عضو
+                </label>
+              </div>
+            </form>
+          ` : !selectedUser ? `
             <div class="empty-state" style="margin:auto;">
-              <h3 style="margin:0 0 8px;">اختر عضواً من القائمة لفتح محادثته المستقلة</h3>
-              <p style="margin:0 0 16px;font-size:13.5px;">أو اضغط على زر "رسالة جديدة" لإرسال رسالة تصل لكل عضو أو مجموعة بشكل مستقل.</p>
+              <h3 style="margin:0 0 8px;">اختر كروباً أو عضواً من القائمة</h3>
+              <p style="margin:0 0 16px;font-size:13.5px;">اختر الكروب العام أو أي مجموعة سرية لإرسال رسالة مستقلة لكل أعضائها، أو اختر عضواً للرد عليه فردياً.</p>
               <button type="button" class="btn btn-primary btn-sm" id="btn-open-compose-msg-empty">+ إرسال رسالة جديدة</button>
             </div>
           ` : `
             <div class="card-header">
               <div>
-                <h3 class="card-title">${esc(selected.full_name)}</h3>
-                <div style="font-size:12px;color:var(--slate-500);">${esc(selected.email)}${selected.department ? ` — ${esc(selected.department)}` : ''}</div>
+                <h3 class="card-title">${esc(selectedUser.full_name)}</h3>
+                <div style="font-size:12px;color:var(--slate-500);">${esc(selectedUser.email)}${selectedUser.department ? ` — ${esc(selectedUser.department)}` : ''}</div>
               </div>
               <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-admin-thread">تحديث</button>
             </div>
@@ -1515,7 +1630,7 @@
 
             <form id="admin-reply-form" class="chat-composer">
               <div class="chat-composer-row">
-                <textarea name="body" class="form-control" placeholder="اكتب رسالتك المستقلة إلى ${esc(selected.full_name)}..."></textarea>
+                <textarea name="body" class="form-control" placeholder="اكتب رسالتك المستقلة إلى ${esc(selectedUser.full_name)}..."></textarea>
                 <button type="submit" class="btn btn-primary">إرسال</button>
               </div>
               <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
@@ -1830,11 +1945,12 @@
         } else {
           await loadAdminCoreData();
           if (state.adminTab === 'messages') {
-            if (!state.adminSelectedThreadUserId && state.adminMessageThreads.length > 0) {
-              state.adminSelectedThreadUserId = state.adminMessageThreads[0].user_id;
-            }
-            if (state.adminSelectedThreadUserId) {
+            if (state.adminSelectedChatMode === 'group') {
+              await loadAdminGroupConversation(state.adminSelectedGroupKey || 'all');
+            } else if (state.adminSelectedThreadUserId) {
               await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+            } else {
+              await loadAdminGroupConversation('all');
             }
           }
         }
@@ -1857,9 +1973,19 @@
       }
     });
 
-    appEl.querySelectorAll('[data-select-thread]').forEach((btn) => {
+    appEl.querySelectorAll('[data-select-group]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const uid = btn.getAttribute('data-select-thread');
+        const gKey = btn.getAttribute('data-select-group');
+        await loadAdminGroupConversation(gKey);
+        render();
+        const box = document.getElementById('admin-chat-scroll');
+        if (box) box.scrollTop = box.scrollHeight;
+      });
+    });
+
+    appEl.querySelectorAll('[data-select-thread], [data-jump-user-chat]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const uid = btn.getAttribute('data-select-thread') || btn.getAttribute('data-jump-user-chat');
         await loadAdminThreadConversation(uid);
         render();
         const box = document.getElementById('admin-chat-scroll');
@@ -1868,13 +1994,50 @@
     });
 
     document.getElementById('btn-refresh-admin-thread')?.addEventListener('click', async () => {
-      if (state.adminSelectedThreadUserId) {
+      if (state.adminSelectedChatMode === 'group') {
+        await Promise.all([loadAdminMessageThreads(), loadAdminGroupConversation(state.adminSelectedGroupKey || 'all')]);
+      } else if (state.adminSelectedThreadUserId) {
         await loadAdminThreadConversation(state.adminSelectedThreadUserId);
-        render();
-        const box = document.getElementById('admin-chat-scroll');
-        if (box) box.scrollTop = box.scrollHeight;
       }
+      render();
+      const box = document.getElementById('admin-chat-scroll');
+      if (box) box.scrollTop = box.scrollHeight;
     });
+
+    const adminGroupReplyForm = document.getElementById('admin-group-reply-form');
+    if (adminGroupReplyForm && state.adminSelectedChatMode === 'group') {
+      adminGroupReplyForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = adminGroupReplyForm.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        try {
+          const rawFd = new FormData(adminGroupReplyForm);
+          const fd = new FormData();
+          fd.append('body', rawFd.get('body') || '');
+          const gKey = state.adminSelectedGroupKey || 'all';
+          if (gKey === 'all') {
+            fd.append('target_type', 'all');
+          } else {
+            fd.append('target_type', 'groups');
+            fd.append('target_group_ids', JSON.stringify([gKey]));
+          }
+          fd.append('send_email', adminGroupReplyForm.querySelector('input[name="send_email"]').checked ? 'true' : 'false');
+          const attFile = rawFd.get('attachment');
+          if (attFile && attFile.size > 0) fd.append('attachment', attFile);
+
+          const res = await api('/api/admin/messages/send', { method: 'POST', body: fd });
+          await Promise.all([loadAdminMessageThreads(), loadAdminGroupConversation(gKey)]);
+          showToast(res.message, 'success');
+          render();
+          const box = document.getElementById('admin-chat-scroll');
+          if (box) box.scrollTop = box.scrollHeight;
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
 
     const adminReplyForm = document.getElementById('admin-reply-form');
     if (adminReplyForm && state.adminSelectedThreadUserId) {

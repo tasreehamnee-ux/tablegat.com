@@ -394,6 +394,8 @@ class LocalStore {
       sender_id: String(data.sender_id || ''),
       body: String(data.body || '').trim(),
       attachment: data.attachment || null,
+      broadcast_id: data.broadcast_id ? String(data.broadcast_id) : null,
+      broadcast_group_id: data.broadcast_group_id ? String(data.broadcast_group_id) : null,
       is_read_by_recipient: false,
       created_at: nowIso()
     };
