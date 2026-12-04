@@ -93,6 +93,37 @@ function buildRegistrationReceivedEmailHtml({ settings, recipient }) {
 </html>`;
 }
 
+function buildPrivateMessageEmailHtml({ settings, recipient, messageBody, hasAttachment }) {
+  const siteUrl = (settings.site_url || 'http://localhost:3000').replace(/\/+$/, '');
+  const excerpt = String(messageBody || '').slice(0, 400);
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:24px;background:#F4F6F9;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1E293B;direction:rtl;">
+  <div style="max-width:580px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
+    <div style="background:#0F2942;color:#FFFFFF;padding:22px 26px;">
+      <div style="font-size:13px;opacity:0.85;margin-bottom:4px;">${escapeHtml(settings.site_name)}</div>
+      <h1 style="margin:0;font-size:19px;">رسالة خاصة جديدة من الإدارة</h1>
+    </div>
+    <div style="padding:26px;">
+      <p style="font-size:15px;margin-top:0;">مرحباً <strong>${escapeHtml(recipient.full_name)}</strong>،</p>
+      <p style="font-size:14px;color:#475569;margin-bottom:14px;">لديك رسالة خاصة جديدة من الإدارة يمكنك الاطلاع عليها والرد عليها بشكل مستقل داخل البوابة:</p>
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-right:4px solid #0F2942;border-radius:10px;padding:16px;margin-bottom:18px;">
+        <p style="margin:0;font-size:14px;line-height:1.8;color:#1E293B;white-space:pre-line;">${escapeHtml(excerpt)}${messageBody && messageBody.length > 400 ? '...' : ''}</p>
+        ${hasAttachment ? `<div style="margin-top:10px;padding-top:10px;border-top:1px dashed #CBD5E1;font-size:13px;color:#0F2942;font-weight:bold;">تحتوي هذه الرسالة على ملف مرفق قابل للتنزيل داخل البوابة.</div>` : ''}
+      </div>
+      <div style="text-align:center;margin:22px 0;">
+        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#0F2942;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">فتح المراسلة والرد على الإدارة</a>
+      </div>
+      <p style="margin:16px 0 0;font-size:12px;color:#64748B;border-top:1px solid #F1F5F9;padding-top:12px;">
+        هذه الرسالة خاصة بك ومستقلة تماماً؛ ردّك عليها يصل إلى الإدارة فقط ولا يطلع عليه أي مشترك آخر.
+      </p>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
 function buildApprovalEmailHtml({ settings, recipient }) {
   const siteUrl = (settings.site_url || 'http://localhost:3000').replace(/\/+$/, '');
   return `<!DOCTYPE html>
@@ -370,6 +401,40 @@ async function sendAccountApprovedEmail(recipient, notificationId = null) {
   }
 }
 
+async function sendPrivateMessageEmail({ recipient, messageBody, hasAttachment, notificationId = null }) {
+  const store = getStore();
+  const settings = await store.getSettings();
+  const cfg = resolveRuntimeMailConfig(settings);
+  if (!cfg.enabled) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, {
+        email_status: 'simulated',
+        email_error: 'خدمة البريد غير مفعّلة على الخادم حالياً'
+      });
+    }
+    return { status: 'simulated' };
+  }
+
+  try {
+    await dispatchSingleEmail({
+      settings,
+      toEmail: recipient.email,
+      toName: recipient.full_name,
+      subject: `رسالة خاصة جديدة من الإدارة — ${settings.site_name}`,
+      html: buildPrivateMessageEmailHtml({ settings, recipient, messageBody, hasAttachment })
+    });
+    if (notificationId) {
+      await store.updateNotification(notificationId, { email_status: 'sent', email_error: null });
+    }
+    return { status: 'sent' };
+  } catch (err) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, { email_status: 'failed', email_error: err.message });
+    }
+    return { status: 'failed', error: err.message };
+  }
+}
+
 async function sendTestEmail(targetEmail) {
   const store = getStore();
   const settings = await store.getSettings();
@@ -394,5 +459,6 @@ module.exports = {
   sendIndividualAnnouncementEmail,
   sendRegistrationReceivedEmail,
   sendAccountApprovedEmail,
+  sendPrivateMessageEmail,
   sendTestEmail
 };

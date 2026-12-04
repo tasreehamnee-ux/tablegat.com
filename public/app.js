@@ -10,9 +10,12 @@
     user: null,
     authTab: 'login',
     // Subscriber state
+    subTab: 'announcements',
     announcements: [],
     notifications: [],
     unreadNotifCount: 0,
+    subMessages: [],
+    subUnreadMsgCount: 0,
     notifDropdownOpen: false,
     subSearch: '',
     subCategory: 'الكل',
@@ -24,6 +27,12 @@
     adminUsers: [],
     adminGroups: [],
     adminAnnouncements: [],
+    adminMessageThreads: [],
+    adminTotalUnreadMsgs: 0,
+    adminSelectedThreadUserId: null,
+    adminActiveMessages: [],
+    adminThreadSearch: '',
+    adminComposeTargetType: 'all',
     adminEmailLogs: [],
     adminSettings: null,
     adminFirebase: null,
@@ -190,20 +199,38 @@
 
   async function syncNotificationsIfNew() {
     try {
+      if (state.user?.role === 'admin') {
+        const prevUnread = state.adminTotalUnreadMsgs;
+        await loadAdminMessageThreads();
+        if (state.adminTab === 'messages' && state.adminSelectedThreadUserId) {
+          await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+        }
+        if (state.adminTotalUnreadMsgs > prevUnread) {
+          showToast('وصل رد جديد من أحد الأعضاء في المراسلة الخاصة.', 'info');
+          playAlertTone();
+          render();
+        }
+        return;
+      }
+
       const prevTopId = lastKnownNotifId;
       const prevUnread = state.unreadNotifCount;
-      await loadSubscriberNotifications();
+      const prevMsgUnread = state.subUnreadMsgCount;
+      await Promise.all([
+        loadSubscriberNotifications(),
+        loadSubscriberMessages(state.subTab === 'messages')
+      ]);
       const top = state.notifications[0];
       const newTopId = top ? top.id : null;
       lastKnownNotifId = newTopId;
 
       if (prevTopId !== null && newTopId && newTopId !== prevTopId) {
         await loadSubscriberAnnouncements();
-        showToast(`تبليغ جديد: ${top.title}`, 'info');
+        showToast(top.title, 'info');
         showBrowserNotification(state.config.site_name, top.title);
         playAlertTone();
         render();
-      } else if (state.unreadNotifCount !== prevUnread) {
+      } else if (state.unreadNotifCount !== prevUnread || state.subUnreadMsgCount !== prevMsgUnread) {
         render();
       }
     } catch {
@@ -213,7 +240,8 @@
 
   function startSSE() {
     stopSSE();
-    if (!state.user || state.user.role !== 'subscriber' || state.user.status !== 'approved') {
+    if (!state.user) return;
+    if (state.user.role !== 'admin' && state.user.status !== 'approved') {
       return;
     }
 
@@ -241,6 +269,36 @@
           render();
         } catch {
           // ignore malformed event
+        }
+      });
+      es.addEventListener('new_message', async (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          await Promise.all([
+            loadSubscriberMessages(state.subTab === 'messages'),
+            loadSubscriberNotifications()
+          ]);
+          lastKnownNotifId = state.notifications[0]?.id || lastKnownNotifId;
+          showToast('رسالة خاصة جديدة من الإدارة', 'info');
+          showBrowserNotification(state.config.site_name, payload.body || 'رسالة خاصة جديدة من الإدارة');
+          playAlertTone();
+          render();
+        } catch {
+          // ignore
+        }
+      });
+      es.addEventListener('new_subscriber_message', async (evt) => {
+        try {
+          const payload = JSON.parse(evt.data);
+          await loadAdminMessageThreads();
+          if (state.adminTab === 'messages' && state.adminSelectedThreadUserId === payload.subscriber_id) {
+            await loadAdminThreadConversation(payload.subscriber_id);
+          }
+          showToast(`رد جديد في المراسلة من ${payload.subscriber_name}`, 'info');
+          playAlertTone();
+          render();
+        } catch {
+          // ignore
         }
       });
       state.sseSource = es;
@@ -272,18 +330,44 @@
     state.unreadNotifCount = res.unread_count || 0;
   }
 
+  async function loadSubscriberMessages(markRead = false) {
+    const res = await api(`/api/messages${markRead ? '?mark_read=1' : ''}`);
+    state.subMessages = res.messages || [];
+    state.subUnreadMsgCount = res.unread_count || 0;
+  }
+
+  async function loadAdminMessageThreads() {
+    const res = await api('/api/admin/messages/threads');
+    state.adminMessageThreads = res.threads || [];
+    state.adminTotalUnreadMsgs = res.total_unread || 0;
+  }
+
+  async function loadAdminThreadConversation(userId) {
+    if (!userId) {
+      state.adminActiveMessages = [];
+      return;
+    }
+    const res = await api(`/api/admin/messages/threads/${userId}`);
+    state.adminSelectedThreadUserId = userId;
+    state.adminActiveMessages = res.messages || [];
+    await loadAdminMessageThreads();
+  }
+
   async function loadAdminCoreData() {
-    const [ov, usersRes, groupsRes, annRes] = await Promise.all([
+    const [ov, usersRes, groupsRes, annRes, msgRes] = await Promise.all([
       api('/api/admin/overview'),
       api('/api/admin/users'),
       api('/api/admin/groups'),
-      api('/api/admin/announcements')
+      api('/api/admin/announcements'),
+      api('/api/admin/messages/threads')
     ]);
     state.adminOverview = ov;
     state.adminFirebase = ov.firebase;
     state.adminUsers = usersRes.users || [];
     state.adminGroups = groupsRes.groups || [];
     state.adminAnnouncements = annRes.announcements || [];
+    state.adminMessageThreads = msgRes.threads || [];
+    state.adminTotalUnreadMsgs = msgRes.total_unread || 0;
   }
 
   async function loadAdminSettingsAndLogs() {
@@ -316,8 +400,16 @@
       if (state.adminTab === 'settings') {
         await loadAdminSettingsAndLogs();
       }
+      if (state.adminTab === 'messages' && state.adminSelectedThreadUserId) {
+        await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+      }
+      startSSE();
     } else if (state.user.status === 'approved') {
-      await Promise.all([loadSubscriberAnnouncements(), loadSubscriberNotifications()]);
+      await Promise.all([
+        loadSubscriberAnnouncements(),
+        loadSubscriberNotifications(),
+        loadSubscriberMessages(state.subTab === 'messages')
+      ]);
       startSSE();
     }
   }
@@ -585,39 +677,106 @@
 
       <main class="portal-container">
         <div class="privacy-banner">
-                    <div>
-            <strong>خصوصية وسرية تامة:</strong> التبليغات والكتب الرسمية المعروضة هنا خاصة بحسابك فقط، ولا يمكن لأي مشترك آخر معرفة وجودك أو الاطلاع على بياناتك.
+          <div>
+            <strong>خصوصية وسرية تامة:</strong> التبليغات والكتب الرسمية والمراسلات المعروضة هنا خاصة بحسابك فقط، ولا يمكن لأي مشترك آخر معرفة وجودك أو الاطلاع على بياناتك أو ردودك.
           </div>
         </div>
 
-        <div class="filter-bar">
-          <div class="search-input-wrap">
-            <input type="search" id="sub-search" class="form-control" value="${esc(state.subSearch)}" placeholder="ابحث بعنوان التبليغ، رقم الكتاب الرسمي، أو الجهة المصدرة..." />
-          </div>
-          <label class="checkbox-line">
-            <input type="checkbox" id="sub-unread-only" ${state.subUnreadOnly ? 'checked' : ''} />
-            غير المقروءة فقط
-          </label>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-sub">تحديث</button>
+        <div class="portal-tabs">
+          <button type="button" class="portal-tab-btn ${state.subTab === 'announcements' ? 'active' : ''}" data-sub-tab="announcements">
+            التبليغات والكتب الرسمية
+          </button>
+          <button type="button" class="portal-tab-btn ${state.subTab === 'messages' ? 'active' : ''}" data-sub-tab="messages">
+            المراسلة الخاصة مع الإدارة
+            ${state.subUnreadMsgCount > 0 ? `<span class="nav-count">${state.subUnreadMsgCount}</span>` : ''}
+          </button>
         </div>
 
-        <div class="category-pills">
-          ${categories.map((cat) => `
-            <button type="button" class="pill-btn ${state.subCategory === cat ? 'active' : ''}" data-sub-cat="${esc(cat)}">${esc(cat)}</button>
-          `).join('')}
-        </div>
+        ${state.subTab === 'messages' ? renderSubscriberMessagesTab() : `
+          <div class="filter-bar">
+            <div class="search-input-wrap">
+              <input type="search" id="sub-search" class="form-control" value="${esc(state.subSearch)}" placeholder="ابحث بعنوان التبليغ، رقم الكتاب الرسمي، أو الجهة المصدرة..." />
+            </div>
+            <label class="checkbox-line">
+              <input type="checkbox" id="sub-unread-only" ${state.subUnreadOnly ? 'checked' : ''} />
+              غير المقروءة فقط
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-sub">تحديث</button>
+          </div>
 
-        ${filtered.length === 0 ? `
-          <div class="card empty-state">
-                        <h3 style="margin:0 0 6px;">لا توجد تبليغات مطابقة حالياً</h3>
-            <p style="margin:0;font-size:14px;">عند نشر أي تبليغ أو كتاب رسمي جديد سيصلك إشعار فوري هنا وعلى بريدك الإلكتروني.</p>
+          <div class="category-pills">
+            ${categories.map((cat) => `
+              <button type="button" class="pill-btn ${state.subCategory === cat ? 'active' : ''}" data-sub-cat="${esc(cat)}">${esc(cat)}</button>
+            `).join('')}
           </div>
-        ` : `
-          <div class="announcement-list">
-            ${filtered.map(renderSubscriberCard).join('')}
-          </div>
+
+          ${filtered.length === 0 ? `
+            <div class="card empty-state">
+              <h3 style="margin:0 0 6px;">لا توجد تبليغات مطابقة حالياً</h3>
+              <p style="margin:0;font-size:14px;">عند نشر أي تبليغ أو كتاب رسمي جديد سيصلك إشعار فوري هنا وعلى بريدك الإلكتروني.</p>
+            </div>
+          ` : `
+            <div class="announcement-list">
+              ${filtered.map(renderSubscriberCard).join('')}
+            </div>
+          `}
         `}
       </main>
+    `;
+  }
+
+  function renderChatBubble(msg, viewerRole) {
+    const isMine = msg.sender_role === viewerRole;
+    const senderLabel = msg.sender_role === 'admin' ? 'الإدارة' : (viewerRole === 'subscriber' ? 'أنت' : 'العضو');
+    const att = msg.attachment;
+    const canPreview = att && (String(att.mime_type || '').includes('pdf') || String(att.mime_type || '').startsWith('image/'));
+    return `
+      <div class="chat-bubble ${isMine ? 'mine' : 'theirs'}">
+        <div class="chat-bubble-sender">${senderLabel}</div>
+        ${msg.body ? `<div class="chat-bubble-body">${esc(msg.body)}</div>` : ''}
+        ${att ? `
+          <div class="chat-bubble-att">
+            <span>${esc(att.original_name)} (${formatSize(att.size_bytes)})</span>
+            ${canPreview ? `<a href="/api/messages/attachments/${esc(att.id)}/preview" target="_blank" rel="noopener">معاينة</a>` : ''}
+            <a href="/api/messages/attachments/${esc(att.id)}/download">تنزيل</a>
+          </div>
+        ` : ''}
+        <div class="chat-bubble-time">${formatDate(msg.created_at)}</div>
+      </div>
+    `;
+  }
+
+  function renderSubscriberMessagesTab() {
+    return `
+      <div class="card chat-panel">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">المراسلة الخاصة مع الإدارة</h3>
+            <div style="font-size:12.5px;color:var(--slate-500);">محادثة مستقلة وسرية بينك وبين الإدارة فقط — لا يطلع عليها أي عضو آخر.</div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-sub-msgs">تحديث المحادثة</button>
+        </div>
+
+        <div class="chat-messages" id="sub-chat-scroll">
+          ${state.subMessages.length === 0 ? `
+            <div class="empty-state" style="padding:36px 16px;">
+              <h3 style="margin:0 0 6px;font-size:16px;">لا توجد رسائل بعد</h3>
+              <p style="margin:0;font-size:13.5px;">يمكنك إرسال رسالة أو استفسار مباشر إلى الإدارة من الحقل أدناه، وستصلك الردود هنا بشكل مستقل.</p>
+            </div>
+          ` : state.subMessages.map((m) => renderChatBubble(m, 'subscriber')).join('')}
+        </div>
+
+        <form id="sub-msg-form" class="chat-composer">
+          <div class="chat-composer-row">
+            <textarea name="body" class="form-control" placeholder="اكتب رسالتك أو ردّك المستقل إلى الإدارة..."></textarea>
+            <button type="submit" class="btn btn-primary">إرسال</button>
+          </div>
+          <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label style="font-size:12.5px;color:var(--slate-500);font-weight:700;">إرفاق ملف (اختياري):</label>
+            <input type="file" name="attachment" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt" style="font-size:12.5px;" />
+          </div>
+        </form>
+      </div>
     `;
   }
 
@@ -726,12 +885,59 @@
         await api(`/api/notifications/${nid}/read`, { method: 'POST' }).catch(() => {});
         await loadSubscriberNotifications();
         if (aid) {
+          state.subTab = 'announcements';
           await openAnnouncementReader(aid);
         } else {
+          state.subTab = 'messages';
+          await loadSubscriberMessages(true);
           render();
         }
       });
     });
+
+    appEl.querySelectorAll('[data-sub-tab]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        state.subTab = btn.getAttribute('data-sub-tab');
+        if (state.subTab === 'messages') {
+          await loadSubscriberMessages(true);
+        }
+        render();
+        const chatBox = document.getElementById('sub-chat-scroll');
+        if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+      });
+    });
+
+    document.getElementById('btn-refresh-sub-msgs')?.addEventListener('click', async () => {
+      await loadSubscriberMessages(true);
+      render();
+      const chatBox = document.getElementById('sub-chat-scroll');
+      if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+    });
+
+    const subMsgForm = document.getElementById('sub-msg-form');
+    if (subMsgForm) {
+      subMsgForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = subMsgForm.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        try {
+          const fd = new FormData(subMsgForm);
+          await api('/api/messages', { method: 'POST', body: fd });
+          await loadSubscriberMessages(true);
+          showToast('تم إرسال رسالتك إلى الإدارة بنجاح.', 'success');
+          render();
+          const chatBox = document.getElementById('sub-chat-scroll');
+          if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    const subChatBox = document.getElementById('sub-chat-scroll');
+    if (subChatBox) subChatBox.scrollTop = subChatBox.scrollHeight;
 
     const searchInput = document.getElementById('sub-search');
     searchInput?.addEventListener('input', (e) => {
@@ -876,6 +1082,10 @@
           <button type="button" class="nav-item ${state.adminTab === 'announcements' ? 'active' : ''}" data-admin-tab="announcements">
             <span>التبليغات والمتابعة</span>
           </button>
+          <button type="button" class="nav-item ${state.adminTab === 'messages' ? 'active' : ''}" data-admin-tab="messages">
+            <span>المراسلة الخاصة</span>
+            ${state.adminTotalUnreadMsgs > 0 ? `<span class="nav-count">${state.adminTotalUnreadMsgs}</span>` : ''}
+          </button>
           <button type="button" class="nav-item ${state.adminTab === 'subscribers' ? 'active' : ''}" data-admin-tab="subscribers">
             <span>المشتركون والطلبات</span>
             ${pendingCount > 0 ? `<span class="nav-count">${pendingCount}</span>` : ''}
@@ -899,6 +1109,7 @@
     switch (state.adminTab) {
       case 'publish': return renderAdminPublishTab();
       case 'announcements': return renderAdminAnnouncementsTab();
+      case 'messages': return renderAdminMessagesTab();
       case 'subscribers': return renderAdminSubscribersTab();
       case 'groups': return renderAdminGroupsTab();
       case 'settings': return renderAdminSettingsTab();
@@ -1234,6 +1445,96 @@
     `;
   }
 
+  function renderAdminMessagesTab() {
+    const q = state.adminThreadSearch.trim().toLowerCase();
+    const threads = state.adminMessageThreads.filter((t) => {
+      if (!q) return true;
+      return `${t.full_name} ${t.email} ${t.department}`.toLowerCase().includes(q);
+    });
+
+    const selected = state.adminMessageThreads.find((t) => t.user_id === state.adminSelectedThreadUserId) || null;
+
+    return `
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">المراسلة الخاصة مع الأعضاء</h3>
+            <div style="font-size:12.5px;color:var(--slate-500);">تصل كل رسالة لكل عضو في محادثته الخاصة بشكل مستقل، ويرد كل عضو بشكل مستقل تماماً.</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-compose-msg">+ رسالة جديدة (لفرد أو مجموعة مستقلة)</button>
+        </div>
+      </div>
+
+      <div class="chat-layout">
+        <div class="card thread-list-card">
+          <div style="padding:12px;border-bottom:1px solid var(--slate-200);">
+            <input type="search" id="admin-thread-search" class="form-control" value="${esc(state.adminThreadSearch)}" placeholder="ابحث باسم العضو أو القسم..." />
+          </div>
+          <div class="thread-list">
+            ${threads.length === 0 ? `
+              <div style="padding:28px 16px;text-align:center;color:var(--slate-500);font-size:13.5px;">لا يوجد أعضاء معتمدون بعد.</div>
+            ` : threads.map((t) => `
+              <button type="button" class="thread-item ${state.adminSelectedThreadUserId === t.user_id ? 'active' : ''}" data-select-thread="${esc(t.user_id)}">
+                <div class="thread-item-top">
+                  <span class="thread-item-name">${esc(t.full_name)}</span>
+                  ${t.unread_count > 0 ? `<span class="nav-count">${t.unread_count}</span>` : ''}
+                </div>
+                ${t.department ? `<div style="font-size:11.5px;color:var(--navy-700);margin-bottom:2px;">${esc(t.department)}</div>` : ''}
+                <div class="thread-item-preview">
+                  ${t.last_message ? `${t.last_sender_role === 'admin' ? 'الإدارة: ' : 'العضو: '}${esc(t.last_message)}` : 'لا توجد رسائل بعد — اضغط لبدء المراسلة'}
+                </div>
+                ${t.last_message_at ? `<div style="font-size:11px;color:var(--slate-500);margin-top:3px;">${formatDate(t.last_message_at)}</div>` : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card chat-panel">
+          ${!selected ? `
+            <div class="empty-state" style="margin:auto;">
+              <h3 style="margin:0 0 8px;">اختر عضواً من القائمة لفتح محادثته المستقلة</h3>
+              <p style="margin:0 0 16px;font-size:13.5px;">أو اضغط على زر "رسالة جديدة" لإرسال رسالة تصل لكل عضو أو مجموعة بشكل مستقل.</p>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-open-compose-msg-empty">+ إرسال رسالة جديدة</button>
+            </div>
+          ` : `
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">${esc(selected.full_name)}</h3>
+                <div style="font-size:12px;color:var(--slate-500);">${esc(selected.email)}${selected.department ? ` — ${esc(selected.department)}` : ''}</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-admin-thread">تحديث</button>
+            </div>
+
+            <div class="chat-messages" id="admin-chat-scroll">
+              ${state.adminActiveMessages.length === 0 ? `
+                <div class="empty-state" style="padding:36px 16px;">
+                  <p style="margin:0;">لا توجد رسائل مع هذا العضو بعد. اكتب أول رسالة أدناه.</p>
+                </div>
+              ` : state.adminActiveMessages.map((m) => renderChatBubble(m, 'admin')).join('')}
+            </div>
+
+            <form id="admin-reply-form" class="chat-composer">
+              <div class="chat-composer-row">
+                <textarea name="body" class="form-control" placeholder="اكتب رسالتك المستقلة إلى ${esc(selected.full_name)}..."></textarea>
+                <button type="submit" class="btn btn-primary">إرسال</button>
+              </div>
+              <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label style="font-size:12.5px;color:var(--slate-500);font-weight:700;">مرفق (اختياري):</label>
+                  <input type="file" name="attachment" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt" style="font-size:12px;" />
+                </div>
+                <label class="checkbox-line" style="font-size:12.5px;">
+                  <input type="checkbox" name="send_email" checked />
+                  إشعار بريدي للعضو
+                </label>
+              </div>
+            </form>
+          `}
+        </div>
+      </div>
+    `;
+  }
+
   function renderAdminSubscribersTab() {
     const q = state.userSearch.trim().toLowerCase();
     const groupMap = new Map(state.adminGroups.map((g) => [g.id, g.name]));
@@ -1528,10 +1829,85 @@
           await loadAdminSettingsAndLogs();
         } else {
           await loadAdminCoreData();
+          if (state.adminTab === 'messages') {
+            if (!state.adminSelectedThreadUserId && state.adminMessageThreads.length > 0) {
+              state.adminSelectedThreadUserId = state.adminMessageThreads[0].user_id;
+            }
+            if (state.adminSelectedThreadUserId) {
+              await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+            }
+          }
         }
         render();
       });
     });
+
+    // Admin Private Messaging bindings
+    document.getElementById('btn-open-compose-msg')?.addEventListener('click', openComposeMessageModal);
+    document.getElementById('btn-open-compose-msg-empty')?.addEventListener('click', openComposeMessageModal);
+
+    const tSearch = document.getElementById('admin-thread-search');
+    tSearch?.addEventListener('input', (e) => {
+      state.adminThreadSearch = e.target.value;
+      render();
+      const el = document.getElementById('admin-thread-search');
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+
+    appEl.querySelectorAll('[data-select-thread]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const uid = btn.getAttribute('data-select-thread');
+        await loadAdminThreadConversation(uid);
+        render();
+        const box = document.getElementById('admin-chat-scroll');
+        if (box) box.scrollTop = box.scrollHeight;
+      });
+    });
+
+    document.getElementById('btn-refresh-admin-thread')?.addEventListener('click', async () => {
+      if (state.adminSelectedThreadUserId) {
+        await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+        render();
+        const box = document.getElementById('admin-chat-scroll');
+        if (box) box.scrollTop = box.scrollHeight;
+      }
+    });
+
+    const adminReplyForm = document.getElementById('admin-reply-form');
+    if (adminReplyForm && state.adminSelectedThreadUserId) {
+      adminReplyForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = adminReplyForm.querySelector('button[type="submit"]');
+        btn.disabled = true;
+        try {
+          const rawFd = new FormData(adminReplyForm);
+          const fd = new FormData();
+          fd.append('body', rawFd.get('body') || '');
+          fd.append('target_type', 'users');
+          fd.append('target_user_ids', JSON.stringify([state.adminSelectedThreadUserId]));
+          fd.append('send_email', adminReplyForm.querySelector('input[name="send_email"]').checked ? 'true' : 'false');
+          const attFile = rawFd.get('attachment');
+          if (attFile && attFile.size > 0) fd.append('attachment', attFile);
+
+          await api('/api/admin/messages/send', { method: 'POST', body: fd });
+          await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+          showToast('تم إرسال الرسالة المستقلة بنجاح.', 'success');
+          render();
+          const box = document.getElementById('admin-chat-scroll');
+          if (box) box.scrollTop = box.scrollHeight;
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    const adminChatBox = document.getElementById('admin-chat-scroll');
+    if (adminChatBox) adminChatBox.scrollTop = adminChatBox.scrollHeight;
 
     document.getElementById('btn-open-add-user')?.addEventListener('click', openAddUserModal);
 
@@ -1819,6 +2195,119 @@
   }
 
   // ===== Admin Modals =====
+  function openComposeMessageModal() {
+    const approvedUsers = state.adminUsers.filter((u) => u.status === 'approved');
+    const targetType = state.adminComposeTargetType || 'all';
+
+    openModal(`
+      <div class="modal-header">
+        <h3>إرسال رسالة خاصة مستقلة للأعضاء</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
+      </div>
+      <form id="compose-msg-form">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label">المرسل إليهم (تصل لكل عضو بشكل مستقل تماماً)</label>
+            <select name="target_type" id="compose-target-type" class="form-control">
+              <option value="all" ${targetType === 'all' ? 'selected' : ''}>جميع الأعضاء المعتمدين (${approvedUsers.length}) — محادثة مستقلة لكل عضو</option>
+              <option value="groups" ${targetType === 'groups' ? 'selected' : ''}>مجموعات سرية محددة — محادثة مستقلة لكل عضو</option>
+              <option value="users" ${targetType === 'users' ? 'selected' : ''}>أعضاء محددون بالاسم — محادثة مستقلة لكل عضو</option>
+            </select>
+            <div class="form-hint">عند الإرسال لأكثر من عضو، تصل الرسالة لكل عضو في محادثته الفردية الخاصة، ويرد كل عضو بشكل مستقل تماماً.</div>
+          </div>
+
+          ${targetType === 'groups' ? `
+            <div class="form-group">
+              <label class="form-label">اختر المجموعات السرية:</label>
+              ${state.adminGroups.length === 0 ? '<p class="form-hint">لا توجد مجموعات سرية بعد.</p>' : `
+                <div class="picker-box">
+                  ${state.adminGroups.map((g) => `
+                    <label class="picker-item">
+                      <input type="checkbox" name="target_group_ids" value="${esc(g.id)}" />
+                      <span><strong>${esc(g.name)}</strong> (${g.member_count} عضو)</span>
+                    </label>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          ` : ''}
+
+          ${targetType === 'users' ? `
+            <div class="form-group">
+              <label class="form-label">اختر الأعضاء:</label>
+              ${approvedUsers.length === 0 ? '<p class="form-hint">لا يوجد أعضاء معتمدون بعد.</p>' : `
+                <div class="picker-box">
+                  ${approvedUsers.map((u) => `
+                    <label class="picker-item">
+                      <input type="checkbox" name="target_user_ids" value="${esc(u.id)}" />
+                      <span><strong>${esc(u.full_name)}</strong><br/><small style="color:var(--slate-500);">${esc(u.department || u.email)}</small></span>
+                    </label>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          ` : ''}
+
+          <div class="form-group">
+            <label class="form-label">نص الرسالة *</label>
+            <textarea name="body" class="form-control" rows="4" placeholder="اكتب نص الرسالة هنا..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">إرفاق ملف (اختياري — PDF أو صورة أو Word)</label>
+            <input type="file" name="attachment" class="form-control" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt" />
+          </div>
+
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="checkbox-line">
+              <input type="checkbox" name="send_email" checked />
+              إرسال إشعار بريدي فردي لكل عضو مستهدف
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close-modal>إلغاء</button>
+          <button type="submit" class="btn btn-primary">إرسال الرسالة المستقلة</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('compose-target-type')?.addEventListener('change', (e) => {
+      state.adminComposeTargetType = e.target.value;
+      openComposeMessageModal();
+    });
+
+    document.getElementById('compose-msg-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        const rawFd = new FormData(e.target);
+        const fd = new FormData();
+        fd.append('body', rawFd.get('body') || '');
+        fd.append('target_type', rawFd.get('target_type') || 'all');
+        fd.append('target_group_ids', JSON.stringify(rawFd.getAll('target_group_ids')));
+        fd.append('target_user_ids', JSON.stringify(rawFd.getAll('target_user_ids')));
+        fd.append('send_email', e.target.querySelector('input[name="send_email"]').checked ? 'true' : 'false');
+        const attFile = rawFd.get('attachment');
+        if (attFile && attFile.size > 0) fd.append('attachment', attFile);
+
+        const res = await api('/api/admin/messages/send', { method: 'POST', body: fd });
+        closeModal();
+        showToast(res.message, 'success');
+        await loadAdminMessageThreads();
+        if (state.adminSelectedThreadUserId) {
+          await loadAdminThreadConversation(state.adminSelectedThreadUserId);
+        }
+        render();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
   function openAddUserModal() {
     openModal(`
       <div class="modal-header">

@@ -299,15 +299,17 @@ class FirestoreRestStore {
   async deleteUser(id) {
     const uid = String(id);
     await this.deleteDoc('users', uid);
-    const [sessions, notifs, reads] = await Promise.all([
+    const [sessions, notifs, reads, messages] = await Promise.all([
       this.listCollection('sessions'),
       this.listCollection('notifications'),
-      this.listCollection('announcement_reads')
+      this.listCollection('announcement_reads'),
+      this.listCollection('messages')
     ]);
     await Promise.all([
       ...sessions.filter((s) => s.user_id === uid).map((s) => this.deleteDoc('sessions', s.token)),
       ...notifs.filter((n) => n.user_id === uid).map((n) => this.deleteDoc('notifications', n.id)),
-      ...reads.filter((r) => r.user_id === uid).map((r) => this.deleteDoc('announcement_reads', `${r.announcement_id}_${r.user_id}`))
+      ...reads.filter((r) => r.user_id === uid).map((r) => this.deleteDoc('announcement_reads', `${r.announcement_id}_${r.user_id}`)),
+      ...messages.filter((m) => m.subscriber_id === uid).map((m) => this.deleteDoc('messages', m.id))
     ]);
   }
 
@@ -547,6 +549,54 @@ class FirestoreRestStore {
     await Promise.all(
       list.filter((n) => !n.is_read).map((n) => this.updateNotification(n.id, { is_read: true }))
     );
+  }
+
+  // ===== Independent 1-to-1 Private Messages =====
+  async createMessage(data) {
+    const id = genId();
+    const msg = {
+      id,
+      subscriber_id: String(data.subscriber_id),
+      sender_role: data.sender_role === 'admin' ? 'admin' : 'subscriber',
+      sender_id: String(data.sender_id || ''),
+      body: String(data.body || '').trim(),
+      attachment: data.attachment || null,
+      is_read_by_recipient: false,
+      created_at: nowIso()
+    };
+    await this.setDoc('messages', id, msg);
+    return msg;
+  }
+
+  async listAllMessages() {
+    const all = await this.listCollection('messages');
+    return all.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  }
+
+  async listMessagesForSubscriber(subscriberId) {
+    const sid = String(subscriberId);
+    const all = await this.listCollection('messages');
+    return all
+      .filter((m) => m.subscriber_id === sid)
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  }
+
+  async markMessagesRead(subscriberId, senderRoleToMark) {
+    const msgs = await this.listMessagesForSubscriber(subscriberId);
+    const toUpdate = msgs.filter((m) => m.sender_role === senderRoleToMark && !m.is_read_by_recipient);
+    await Promise.all(
+      toUpdate.map((m) => this.setDoc('messages', m.id, { ...m, is_read_by_recipient: true }))
+    );
+  }
+
+  async findMessageAttachmentById(attachmentId) {
+    const all = await this.listCollection('messages');
+    for (const msg of all) {
+      if (msg.attachment && msg.attachment.id === attachmentId) {
+        return { message: msg, attachment: msg.attachment };
+      }
+    }
+    return null;
   }
 }
 

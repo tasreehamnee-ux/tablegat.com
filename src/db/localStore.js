@@ -36,7 +36,8 @@ class LocalStore {
           groups: parsed.groups || {},
           announcements: parsed.announcements || {},
           announcement_reads: parsed.announcement_reads || {},
-          notifications: parsed.notifications || {}
+          notifications: parsed.notifications || {},
+          messages: parsed.messages || {}
         };
       } catch {
         // fall through to fresh store
@@ -49,7 +50,8 @@ class LocalStore {
       groups: {},
       announcements: {},
       announcement_reads: {},
-      notifications: {}
+      notifications: {},
+      messages: {}
     };
   }
 
@@ -135,6 +137,9 @@ class LocalStore {
     }
     for (const [k, r] of Object.entries(this.data.announcement_reads)) {
       if (r.user_id === uid) delete this.data.announcement_reads[k];
+    }
+    for (const [k, m] of Object.entries(this.data.messages || {})) {
+      if (m.subscriber_id === uid) delete this.data.messages[k];
     }
     this._save();
   }
@@ -377,6 +382,58 @@ class LocalStore {
       if (n.user_id === uid) n.is_read = true;
     }
     this._save();
+  }
+
+  // ===== Independent 1-to-1 Private Messages =====
+  async createMessage(data) {
+    const id = genId();
+    const msg = {
+      id,
+      subscriber_id: String(data.subscriber_id),
+      sender_role: data.sender_role === 'admin' ? 'admin' : 'subscriber',
+      sender_id: String(data.sender_id || ''),
+      body: String(data.body || '').trim(),
+      attachment: data.attachment || null,
+      is_read_by_recipient: false,
+      created_at: nowIso()
+    };
+    if (!this.data.messages) this.data.messages = {};
+    this.data.messages[id] = msg;
+    this._save();
+    return { ...msg };
+  }
+
+  async listAllMessages() {
+    return Object.values(this.data.messages || {})
+      .map((m) => ({ ...m }))
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  }
+
+  async listMessagesForSubscriber(subscriberId) {
+    const sid = String(subscriberId);
+    return Object.values(this.data.messages || {})
+      .filter((m) => m.subscriber_id === sid)
+      .map((m) => ({ ...m }))
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  }
+
+  async markMessagesRead(subscriberId, senderRoleToMark) {
+    const sid = String(subscriberId);
+    for (const m of Object.values(this.data.messages || {})) {
+      if (m.subscriber_id === sid && m.sender_role === senderRoleToMark) {
+        m.is_read_by_recipient = true;
+      }
+    }
+    this._save();
+  }
+
+  async findMessageAttachmentById(attachmentId) {
+    for (const msg of Object.values(this.data.messages || {})) {
+      if (msg.attachment && msg.attachment.id === attachmentId) {
+        return { message: { ...msg }, attachment: { ...msg.attachment } };
+      }
+    }
+    return null;
   }
 }
 

@@ -7,6 +7,7 @@ const { saveAttachmentFile, deleteAttachmentFile, getAttachmentReadStream } = re
 const {
   sendIndividualAnnouncementEmail,
   sendAccountApprovedEmail,
+  sendPrivateMessageEmail,
   sendTestEmail
 } = require('../mailer');
 const { pushEventToUser } = require('../sse');
@@ -308,6 +309,10 @@ router.delete('/users/:id', async (req, res, next) => {
     }
     if (target.id_document) {
       await deleteAttachmentFile(target.id_document);
+    }
+    const userMsgs = await store.listMessagesForSubscriber(target.id);
+    for (const m of userMsgs) {
+      if (m.attachment) await deleteAttachmentFile(m.attachment);
     }
     await store.deleteUser(target.id);
     res.json({ message: 'تم حذف المشترك بنجاح.' });
@@ -691,6 +696,177 @@ router.delete('/announcements/:id', async (req, res, next) => {
     }
     await store.deleteAnnouncement(ann.id);
     res.json({ message: 'تم حذف التبليغ وجميع مرفقاته بنجاح.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Independent 1-to-1 Private Messaging Center (Admin <-> Each Member) =====
+router.get('/messages/threads', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const [users, allMessages] = await Promise.all([
+      store.listUsers(),
+      store.listAllMessages()
+    ]);
+
+    const subscribers = users.filter((u) => u.role === 'subscriber' && u.status === 'approved');
+    const bySub = new Map();
+    for (const m of allMessages) {
+      if (!bySub.has(m.subscriber_id)) bySub.set(m.subscriber_id, []);
+      bySub.get(m.subscriber_id).push(m);
+    }
+
+    let total_unread = 0;
+    const threads = subscribers.map((u) => {
+      const msgs = bySub.get(u.id) || [];
+      const last = msgs.length ? msgs[msgs.length - 1] : null;
+      const unread = msgs.filter((m) => m.sender_role === 'subscriber' && !m.is_read_by_recipient).length;
+      total_unread += unread;
+      return {
+        user_id: u.id,
+        full_name: u.full_name,
+        email: u.email,
+        department: u.department || u.department_note || '',
+        unread_count: unread,
+        total_messages: msgs.length,
+        last_message: last ? (last.body || (last.attachment ? `ملف مرفق: ${last.attachment.original_name}` : '')) : '',
+        last_sender_role: last ? last.sender_role : null,
+        last_message_at: last ? last.created_at : null
+      };
+    });
+
+    threads.sort((a, b) => {
+      if (b.unread_count !== a.unread_count) return b.unread_count - a.unread_count;
+      if (a.last_message_at && b.last_message_at) {
+        return String(b.last_message_at).localeCompare(String(a.last_message_at));
+      }
+      if (a.last_message_at) return -1;
+      if (b.last_message_at) return 1;
+      return String(a.full_name).localeCompare(String(b.full_name), 'ar');
+    });
+
+    res.json({ threads, total_unread });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/messages/threads/:userId', async (req, res, next) => {
+  try {
+    const store = getStore();
+    const target = await store.getUserById(req.params.userId);
+    if (!target || target.role !== 'subscriber') {
+      return res.status(404).json({ error: 'المشترك غير موجود.' });
+    }
+    await store.markMessagesRead(target.id, 'subscriber');
+    const messages = await store.listMessagesForSubscriber(target.id);
+    res.json({
+      subscriber: sanitizeUserForAdmin(target),
+      messages
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/messages/send', upload.single('attachment'), async (req, res, next) => {
+  try {
+    const body = String(req.body.body || '').trim();
+    const target_type = ['all', 'groups', 'users'].includes(req.body.target_type)
+      ? req.body.target_type
+      : 'users';
+    const target_group_ids = target_type === 'groups' ? parseIdList(req.body.target_group_ids) : [];
+    const target_user_ids = target_type === 'users' ? parseIdList(req.body.target_user_ids) : [];
+    const sendEmail = String(req.body.send_email ?? 'true') !== 'false';
+
+    if (!body && !req.file) {
+      return res.status(400).json({ error: 'يرجى كتابة نص الرسالة أو إرفاق ملف.' });
+    }
+    if (target_type === 'groups' && target_group_ids.length === 0) {
+      return res.status(400).json({ error: 'يرجى اختيار مجموعة سرية واحدة على الأقل.' });
+    }
+    if (target_type === 'users' && target_user_ids.length === 0) {
+      return res.status(400).json({ error: 'يرجى اختيار مشترك واحد على الأقل.' });
+    }
+
+    const store = getStore();
+    const allUsers = await store.listUsers();
+    const recipients = resolveTargetedSubscribers(
+      { target_type, target_group_ids, target_user_ids },
+      allUsers
+    );
+
+    if (recipients.length === 0) {
+      return res.status(400).json({ error: 'لا يوجد مشتركون معتمدون ضمن النطاق المحدد.' });
+    }
+
+    const dispatchQueue = [];
+    for (const recipient of recipients) {
+      let attachment = null;
+      if (req.file) {
+        attachment = await saveAttachmentFile(req.file);
+      }
+
+      const msg = await store.createMessage({
+        subscriber_id: recipient.id,
+        sender_role: 'admin',
+        sender_id: req.user.id,
+        body,
+        attachment
+      });
+
+      const notif = await store.createNotification({
+        user_id: recipient.id,
+        announcement_id: null,
+        title: 'رسالة خاصة جديدة من الإدارة',
+        message: body ? body.slice(0, 120) : `ملف مرفق: ${attachment.original_name}`,
+        email_status: sendEmail ? 'pending' : 'skipped',
+        recipient_email: recipient.email,
+        recipient_name: recipient.full_name
+      });
+
+      pushEventToUser(recipient.id, 'new_message', {
+        id: msg.id,
+        body: msg.body,
+        has_attachment: Boolean(attachment),
+        created_at: msg.created_at
+      });
+
+      dispatchQueue.push({ recipient, notif, msg });
+    }
+
+    const emailSummary = { sent: 0, simulated: 0, failed: 0 };
+    if (sendEmail && dispatchQueue.length > 0) {
+      const BATCH_SIZE = 8;
+      for (let i = 0; i < dispatchQueue.length; i += BATCH_SIZE) {
+        const batch = dispatchQueue.slice(i, i + BATCH_SIZE);
+        const results = await Promise.allSettled(
+          batch.map(({ recipient, notif }) =>
+            sendPrivateMessageEmail({
+              recipient,
+              messageBody: body,
+              hasAttachment: Boolean(req.file),
+              notificationId: notif.id
+            })
+          )
+        );
+        for (const r of results) {
+          const st = r.status === 'fulfilled' ? r.value?.status : 'failed';
+          if (st === 'sent') emailSummary.sent += 1;
+          else if (st === 'simulated') emailSummary.simulated += 1;
+          else emailSummary.failed += 1;
+        }
+      }
+    }
+
+    res.status(201).json({
+      message: recipients.length === 1
+        ? 'تم إرسال الرسالة المستقلة إلى المشترك بنجاح.'
+        : `تم إرسال الرسالة بشكل مستقل إلى (${recipients.length}) مشترك، وسيصل رد كل مشترك في محادثته الخاصة.`,
+      recipient_count: recipients.length,
+      email_summary: emailSummary
+    });
   } catch (err) {
     next(err);
   }

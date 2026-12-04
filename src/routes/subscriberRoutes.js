@@ -1,14 +1,29 @@
 const express = require('express');
+const multer = require('multer');
 const { getStore } = require('../db');
 const {
   requireApproved,
   canUserAccessAnnouncement,
   sanitizeAnnouncementForSubscriber
 } = require('../auth');
-const { getAttachmentReadStream } = require('../storage');
-const { addClient, removeClient } = require('../sse');
+const { getAttachmentReadStream, saveAttachmentFile } = require('../storage');
+const { addClient, removeClient, pushEventToUser } = require('../sse');
 
 const router = express.Router();
+
+const msgUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: 1, fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = /\.(pdf|doc|docx|xls|xlsx|ppt|pptx|png|jpg|jpeg|webp|txt)$/i.test(file.originalname || '') ||
+      String(file.mimetype || '').startsWith('image/') ||
+      String(file.mimetype || '') === 'application/pdf';
+    if (!ok) {
+      return cb(new Error('نوع الملف غير مدعوم في المراسلة.'));
+    }
+    cb(null, true);
+  }
+});
 
 // Real-time isolated SSE stream for approved users
 router.get('/events', requireApproved, (req, res) => {
@@ -171,5 +186,123 @@ router.post('/notifications/read-all', requireApproved, async (req, res, next) =
     next(err);
   }
 });
+
+// ===== Independent 1-to-1 Private Messaging (Subscriber <-> Admin ONLY) =====
+function sanitizeMessageForSubscriber(m) {
+  return {
+    id: m.id,
+    sender_role: m.sender_role,
+    body: m.body,
+    attachment: m.attachment ? {
+      id: m.attachment.id,
+      original_name: m.attachment.original_name,
+      mime_type: m.attachment.mime_type,
+      size_bytes: m.attachment.size_bytes
+    } : null,
+    is_read_by_recipient: Boolean(m.is_read_by_recipient),
+    created_at: m.created_at
+  };
+}
+
+router.get('/messages', requireApproved, async (req, res, next) => {
+  try {
+    const store = getStore();
+    if (req.query.mark_read === '1') {
+      await store.markMessagesRead(req.user.id, 'admin');
+    }
+    const list = await store.listMessagesForSubscriber(req.user.id);
+    const unread_count = list.filter((m) => m.sender_role === 'admin' && !m.is_read_by_recipient).length;
+    res.json({
+      messages: list.map(sanitizeMessageForSubscriber),
+      unread_count
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/messages', requireApproved, msgUpload.single('attachment'), async (req, res, next) => {
+  try {
+    if (req.user.role !== 'subscriber') {
+      return res.status(403).json({ error: 'استخدم لوحة تحكم الأدمن للرد على المشتركين.' });
+    }
+    const body = String(req.body.body || '').trim();
+    if (!body && !req.file) {
+      return res.status(400).json({ error: 'يرجى كتابة نص الرسالة أو إرفاق ملف.' });
+    }
+
+    let attachment = null;
+    if (req.file) {
+      attachment = await saveAttachmentFile(req.file);
+    }
+
+    const store = getStore();
+    const created = await store.createMessage({
+      subscriber_id: req.user.id,
+      sender_role: 'subscriber',
+      sender_id: req.user.id,
+      body,
+      attachment
+    });
+
+    // Notify online Admin(s) via SSE
+    const users = await store.listUsers();
+    for (const u of users.filter((x) => x.role === 'admin')) {
+      pushEventToUser(u.id, 'new_subscriber_message', {
+        subscriber_id: req.user.id,
+        subscriber_name: req.user.full_name,
+        body: body.slice(0, 100),
+        created_at: created.created_at
+      });
+    }
+
+    res.status(201).json({
+      message: sanitizeMessageForSubscriber(created)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+async function handleMessageAttachmentStream(req, res, next, dispositionType) {
+  try {
+    const store = getStore();
+    const found = await store.findMessageAttachmentById(req.params.id);
+    if (!found) {
+      return res.status(404).json({ error: 'الملف غير موجود.' });
+    }
+    if (req.user.role !== 'admin' && found.message.subscriber_id !== req.user.id) {
+      return res.status(404).json({ error: 'الملف غير موجود أو غير مصرح لك بالوصول إليه.' });
+    }
+
+    const stream = await getAttachmentReadStream(found.attachment);
+    if (!stream) {
+      return res.status(404).json({ error: 'الملف غير متوفر حالياً.' });
+    }
+
+    const encodedFilename = encodeURIComponent(found.attachment.original_name || 'attachment');
+    const fallbackAscii = 'attachment' + (found.attachment.original_name?.match(/\.[a-zA-Z0-9]{1,8}$/)?.[0] || '');
+    res.setHeader('Content-Type', found.attachment.mime_type || 'application/octet-stream');
+    res.setHeader(
+      'Content-Disposition',
+      `${dispositionType}; filename="${fallbackAscii}"; filename*=UTF-8''${encodedFilename}`
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    stream.on('error', (err) => {
+      if (!res.headersSent) next(err);
+    });
+    stream.pipe(res);
+  } catch (err) {
+    next(err);
+  }
+}
+
+router.get('/messages/attachments/:id/download', requireApproved, (req, res, next) =>
+  handleMessageAttachmentStream(req, res, next, 'attachment')
+);
+
+router.get('/messages/attachments/:id/preview', requireApproved, (req, res, next) =>
+  handleMessageAttachmentStream(req, res, next, 'inline')
+);
 
 module.exports = router;
