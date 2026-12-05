@@ -149,10 +149,6 @@ function buildApprovalEmailHtml({ settings, recipient }) {
 function resolveRuntimeMailConfig(settings) {
   const gasUrl = (process.env.GAS_EMAIL_URL || '').trim();
   const gasSecret = (process.env.GAS_EMAIL_SECRET || '').trim();
-  const provider = (
-    process.env.EMAIL_PROVIDER ||
-    (gasUrl ? 'gas' : settings.email_provider || 'brevo')
-  ).trim().toLowerCase();
   const brevoApiKey = (process.env.BREVO_API_KEY || settings.brevo_api_key || '').trim();
   const resendApiKey = (process.env.RESEND_API_KEY || settings.resend_api_key || '').trim();
   const smtpHost = (process.env.SMTP_HOST || settings.smtp_host || '').trim();
@@ -165,13 +161,25 @@ function resolveRuntimeMailConfig(settings) {
   const fromEmail = (process.env.SMTP_FROM_EMAIL || settings.smtp_from_email || smtpUser || '').trim();
   const fromName = (settings.smtp_from_name || process.env.SMTP_FROM_NAME || settings.site_name || 'بوابة التبليغات').trim();
 
-  // Enabled if developer configured any mail provider and admin hasn't explicitly disabled it
-  const hasProviderCreds =
-    (provider === 'gas' && Boolean(gasUrl)) ||
-    (provider === 'brevo' && Boolean(brevoApiKey && fromEmail)) ||
-    (provider === 'resend' && Boolean(resendApiKey && fromEmail)) ||
-    (provider === 'smtp' && Boolean(smtpHost && smtpUser && smtpPass));
+  const readyByProvider = {
+    gas: Boolean(gasUrl),
+    brevo: Boolean(brevoApiKey && fromEmail),
+    resend: Boolean(resendApiKey && fromEmail),
+    smtp: Boolean(smtpHost && smtpUser && smtpPass)
+  };
 
+  // Prefer explicitly configured provider IF it actually has credentials; otherwise fall back to any configured provider
+  const requested = (process.env.EMAIL_PROVIDER || settings.email_provider || '').trim().toLowerCase();
+  let provider = requested;
+  if (!readyByProvider[provider]) {
+    if (readyByProvider.gas) provider = 'gas';
+    else if (readyByProvider.brevo) provider = 'brevo';
+    else if (readyByProvider.resend) provider = 'resend';
+    else if (readyByProvider.smtp) provider = 'smtp';
+    else provider = requested || 'gas';
+  }
+
+  const hasProviderCreds = Boolean(readyByProvider[provider]);
   const envEnabled = String(process.env.SMTP_ENABLED || '').toLowerCase() === 'true';
   const enabled = hasProviderCreds && (settings.smtp_enabled !== false || envEnabled);
 

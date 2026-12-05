@@ -57,7 +57,11 @@ function createApp() {
           (process.env.BREVO_API_KEY && process.env.SMTP_FROM_EMAIL) ||
           (process.env.RESEND_API_KEY && process.env.SMTP_FROM_EMAIL) ||
           (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
-        )
+        ),
+        EMAIL_PROVIDER_ENV: process.env.EMAIL_PROVIDER || null,
+        SMTP_ENABLED_ENV: process.env.SMTP_ENABLED || null,
+        GAS_URL_TAIL: process.env.GAS_EMAIL_URL ? process.env.GAS_EMAIL_URL.trim().slice(-12) : null,
+        HAS_GAS_SECRET: Boolean(process.env.GAS_EMAIL_SECRET)
       }
     });
   });
