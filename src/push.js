@@ -24,7 +24,11 @@ async function ensureVapidKeys() {
     });
   }
 
-  const subject = process.env.VAPID_SUBJECT || `mailto:${process.env.DEFAULT_ADMIN_EMAIL || 'admin@tablegat.com'}`;
+  const rawSubject = (process.env.VAPID_SUBJECT || '').trim();
+  const adminMail = (process.env.DEFAULT_ADMIN_EMAIL || 'admin@tablegat.com').trim();
+  const subject = (rawSubject.startsWith('mailto:') || rawSubject.startsWith('https://'))
+    ? rawSubject
+    : (adminMail.includes('@') ? `mailto:${adminMail}` : 'https://tablega-com.onrender.com');
   webpush.setVapidDetails(subject, publicKey, privateKey);
 
   cachedVapid = { publicKey, privateKey };
@@ -82,16 +86,22 @@ async function sendPushToUser(userId, { title, body, url = '/', tag = 'tablegat'
     });
 
     let sent = 0;
+    let failed = 0;
+    const errors = [];
     await Promise.allSettled(
       subs.map(async (sub) => {
         try {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: sub.keys },
             payload,
-            { TTL: 86400 }
+            { TTL: 86400, urgency: 'high' }
           );
           sent += 1;
         } catch (err) {
+          failed += 1;
+          const msg = err?.body || err?.message || `HTTP ${err?.statusCode || 'ERR'}`;
+          errors.push(String(msg).slice(0, 140));
+          console.warn('[WebPush] Send failed:', err?.statusCode, msg);
           // Remove expired or revoked push subscriptions cleanly
           if (err && (err.statusCode === 404 || err.statusCode === 410)) {
             await store.deletePushSubscription(sub.id).catch(() => {});
@@ -99,9 +109,10 @@ async function sendPushToUser(userId, { title, body, url = '/', tag = 'tablegat'
         }
       })
     );
-    return { sent };
-  } catch {
-    return { sent: 0 };
+    return { sent, failed, errors, total_devices: subs.length };
+  } catch (err) {
+    console.warn('[WebPush] Fatal:', err.message);
+    return { sent: 0, failed: 1, errors: [err.message], total_devices: 0 };
   }
 }
 

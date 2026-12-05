@@ -332,18 +332,47 @@ router.post('/push/subscribe', requireApproved, async (req, res, next) => {
     const store = getStore();
     await store.savePushSubscription(req.user.id, sub);
 
+    let push_result = null;
     if (req.body.send_test) {
-      await sendPushToUser(req.user.id, {
+      push_result = await sendPushToUser(req.user.id, {
         title: 'تم تفعيل إشعارات التطبيق بنجاح',
         body: 'ستصلك إشعارات التبليغات والرسائل الخاصة مباشرة على أيقونة التطبيق حتى عند إغلاقه.',
         url: '/',
-        tag: 'push-welcome',
+        tag: `push-welcome-${Date.now()}`,
         role: req.user.role,
         badgeCount: 1
-      }).catch(() => {});
+      });
     }
 
-    res.json({ ok: true, message: 'تم تفعيل إشعارات الهاتف وأيقونة التطبيق بنجاح.' });
+    res.json({
+      ok: true,
+      push_result,
+      message: push_result && push_result.sent === 0 && push_result.errors?.length
+        ? `تم الحفظ لكن تعذر إرسال الإشعار التجريبي: ${push_result.errors[0]}`
+        : 'تم تفعيل إشعارات الهاتف وأيقونة التطبيق بنجاح.'
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/push/test', requireApproved, async (req, res, next) => {
+  try {
+    const result = await sendPushToUser(req.user.id, {
+      title: 'اختبار إشعار أيقونة التطبيق',
+      body: 'إشعارات الهاتف والعدّاد على أيقونة التطبيق تعمل بشكل ممتاز الآن.',
+      url: '/',
+      tag: `push-test-${Date.now()}`,
+      role: req.user.role,
+      badgeCount: 1
+    });
+    if (result.total_devices === 0) {
+      return res.status(400).json({ error: 'هذا الجهاز غير مسجّل للإشعارات بعد. اضغط على «تفعيل إشعارات الهاتف» أولاً.' });
+    }
+    if (result.sent === 0) {
+      return res.status(400).json({ error: `تعذر إيصال الإشعار: ${(result.errors || []).join(' | ') || 'خطأ غير معروف'}` });
+    }
+    res.json({ ok: true, message: 'تم إرسال إشعار تجريبي إلى هاتفك وأيقونة التطبيق الآن.', result });
   } catch (err) {
     next(err);
   }

@@ -89,46 +89,94 @@
     }
   }
 
+  function arraysEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return false;
+    }
+    return true;
+  }
+
   async function subscribeDeviceToWebPush(sendTest = false) {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
       return { ok: false, reason: 'unsupported' };
     }
     const reg = await navigator.serviceWorker.ready;
+    await reg.update().catch(() => {});
     const { publicKey } = await api('/api/push/vapid-public-key');
+    const appServerKey = urlBase64ToUint8Array(publicKey);
+
     let sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      const existingKey = sub.options?.applicationServerKey
+        ? new Uint8Array(sub.options.applicationServerKey)
+        : null;
+      if (existingKey && !arraysEqual(existingKey, appServerKey)) {
+        await sub.unsubscribe().catch(() => {});
+        sub = null;
+      }
+    }
+
+    let resData = null;
+    if (sub) {
+      try {
+        resData = await api('/api/push/subscribe', {
+          method: 'POST',
+          body: { subscription: sub.toJSON(), send_test: sendTest }
+        });
+        // If test push failed on stale endpoint, force a clean re-subscription once
+        if (sendTest && resData?.push_result && resData.push_result.sent === 0 && resData.push_result.failed > 0) {
+          await sub.unsubscribe().catch(() => {});
+          sub = null;
+        }
+      } catch {
+        await sub.unsubscribe().catch(() => {});
+        sub = null;
+      }
+    }
+
     if (!sub) {
       sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey)
+        applicationServerKey: appServerKey
+      });
+      resData = await api('/api/push/subscribe', {
+        method: 'POST',
+        body: { subscription: sub.toJSON(), send_test: sendTest }
       });
     }
-    await api('/api/push/subscribe', {
-      method: 'POST',
-      body: { subscription: sub.toJSON(), send_test: sendTest }
-    });
+
     pushSubscribedOnDevice = true;
-    return { ok: true };
+    return { ok: true, data: resData };
   }
 
   async function handleEnablePhonePush() {
     try {
       if (!('Notification' in window)) {
         if (isIOSDevice() && !isStandaloneApp()) {
-          showToast('في الآيفون: ثبّت التطبيق أولاً على الشاشة الرئيسية ثم فعّل الإشعارات من داخله.', 'info');
+          showToast('في الآيفون: ثبّت التطبيق أولاً على الشاشة الرئيسية من Safari ثم افتحه من الأيقونة وفعّل الإشعارات.', 'info');
           triggerInstallApp();
           return;
         }
-        showToast('هذا المتصفح لا يدعم إشعارات الجهاز.', 'info');
+        showToast('هذا المتصفح لا يدعم إشعارات الهاتف.', 'info');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        showToast('الإشعارات محظورة من إعدادات المتصفح/الهاتف — فعّل الإذن للموقع من إعدادات Chrome/الهاتف ثم أعد المحاولة.', 'error');
         return;
       }
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') {
-        showToast('لم يتم السماح بالإشعارات في إعدادات الهاتف/المتصفح.', 'error');
+        showToast('يرجى الضغط على "السماح" لتفعيل إشعارات الهاتف وأيقونة التطبيق.', 'error');
         return;
       }
       const res = await subscribeDeviceToWebPush(true);
       if (res.ok) {
-        showToast('تم تفعيل إشعارات الهاتف وأيقونة التطبيق بنجاح!', 'success');
+        if (res.data?.push_result && res.data.push_result.sent === 0 && res.data.push_result.errors?.length) {
+          showToast(res.data.message, 'error');
+        } else {
+          showToast('تم تفعيل إشعارات الهاتف وأُرسل إشعار تجريبي إلى جهازك الآن.', 'success');
+        }
       } else {
         showToast('تم تفعيل تنبيهات المتصفح.', 'success');
       }
@@ -138,10 +186,21 @@
     }
   }
 
+  async function handleTestPhonePush() {
+    try {
+      await subscribeDeviceToWebPush(false);
+      const res = await api('/api/push/test', { method: 'POST' });
+      showToast(res.message || 'تم إرسال إشعار تجريبي إلى هاتفك الآن.', 'success');
+    } catch (err) {
+      showToast(err.message || 'تعذر إرسال الإشعار التجريبي.', 'error');
+    }
+  }
+
   async function syncPushIfAlreadyGranted() {
     try {
       if ('Notification' in window && Notification.permission === 'granted' && 'PushManager' in window) {
         await subscribeDeviceToWebPush(false);
+        render();
       }
     } catch {
       // ignore silently
@@ -364,8 +423,23 @@
 
   function showBrowserNotification(title, body) {
     try {
+      if (pushSubscribedOnDevice) return; // Handled natively by Service Worker Web Push
       if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(title, { body: body || 'لديك رسالة أو تبليغ رسمي جديد.' });
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.ready
+            .then((reg) =>
+              reg.showNotification(title, {
+                body: body || 'لديك رسالة أو تبليغ رسمي جديد.',
+                icon: '/icons/icon-192.png',
+                badge: '/icons/icon-192.png',
+                dir: 'rtl',
+                lang: 'ar'
+              })
+            )
+            .catch(() => {});
+        } else {
+          new Notification(title, { body: body || 'لديك رسالة أو تبليغ رسمي جديد.' });
+        }
       }
     } catch {
       // ignore
@@ -853,6 +927,18 @@
             خصوصية تامة: محادثاتك وتبليغاتك سرية ولا يعلم بوجودك أي مشترك آخر.
           </div>
 
+          ${!pushSubscribedOnDevice ? `
+            <div style="padding:10px 12px;background:#fef3c7;border-bottom:1px solid #f5d08a;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:12px;font-weight:700;color:#7c4a03;">فعّل إشعارات الهاتف لتصلك على أيقونة التطبيق</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-enable-browser-notifs-banner">تفعيل الآن</button>
+            </div>
+          ` : `
+            <div style="padding:7px 12px;background:#e6f4ef;border-bottom:1px solid #c5e3d7;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;font-weight:700;color:#0a4d39;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-test-phone-push">اختبار إشعار</button>
+            </div>
+          `}
+
           <div class="msg-chat-list">
             <div class="msg-section-label">قنواتك الخاصة مع الإدارة</div>
 
@@ -1116,6 +1202,8 @@
     });
 
     document.getElementById('btn-enable-browser-notifs')?.addEventListener('click', handleEnablePhonePush);
+    document.getElementById('btn-enable-browser-notifs-banner')?.addEventListener('click', handleEnablePhonePush);
+    document.getElementById('btn-test-phone-push')?.addEventListener('click', handleTestPhonePush);
 
     appEl.querySelectorAll('[data-sub-channel]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1368,6 +1456,18 @@
             <button type="button" class="btn btn-soft btn-sm" data-admin-section="publish">+ تبليغ</button>
           </div>
         </div>
+
+        ${!pushSubscribedOnDevice ? `
+          <div style="padding:10px 12px;background:#fef3c7;border-bottom:1px solid #f5d08a;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:12px;font-weight:700;color:#7c4a03;">فعّل إشعارات الهاتف لتصلك على أيقونة التطبيق</span>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-enable-admin-push-banner">تفعيل الآن</button>
+          </div>
+        ` : `
+          <div style="padding:7px 12px;background:#e6f4ef;border-bottom:1px solid #c5e3d7;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11.5px;font-weight:700;color:#0a4d39;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
+            <button type="button" class="btn btn-soft btn-sm" id="btn-test-phone-push">اختبار إشعار</button>
+          </div>
+        `}
 
         <div class="msg-search-bar">
           <input type="search" id="admin-thread-search" class="msg-search-input" value="${esc(state.adminThreadSearch)}" placeholder="بحث في الكروبات والأعضاء..." />
@@ -2008,6 +2108,8 @@
     document.getElementById('btn-logout')?.addEventListener('click', handleLogout);
     document.getElementById('btn-change-pw')?.addEventListener('click', openChangePasswordModal);
     document.getElementById('btn-enable-admin-push')?.addEventListener('click', handleEnablePhonePush);
+    document.getElementById('btn-enable-admin-push-banner')?.addEventListener('click', handleEnablePhonePush);
+    document.getElementById('btn-test-phone-push')?.addEventListener('click', handleTestPhonePush);
     document.getElementById('btn-mobile-back')?.addEventListener('click', () => {
       state.mobileChatOpen = false;
       render();
