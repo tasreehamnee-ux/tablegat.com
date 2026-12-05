@@ -13,6 +13,7 @@ const {
   dispatchEmailQueue
 } = require('../mailer');
 const { pushEventToUser } = require('../sse');
+const { sendPushToUser } = require('../push');
 
 const router = express.Router();
 router.use(requireAdmin);
@@ -260,6 +261,13 @@ router.patch('/users/:id', async (req, res, next) => {
         recipient_name: updated.full_name
       });
       emailRes = await sendAccountApprovedEmail(updated, approveNotif.id).catch((e) => ({ status: 'failed', error: e.message }));
+      await sendPushToUser(updated.id, {
+        title: 'تمت الموافقة على اشتراكك',
+        body: 'يمكنك الآن الدخول للاطلاع على التبليغات والكتب الرسمية والمراسلة الخاصة.',
+        url: '/',
+        tag: 'account-approved',
+        role: 'subscriber'
+      }).catch(() => {});
     }
 
     res.json({
@@ -568,6 +576,15 @@ router.post('/announcements', upload.array('attachments', 10), async (req, res, 
         doc_number: announcement.doc_number,
         created_at: announcement.created_at
       });
+
+      // Background mobile Web Push + App Icon Badge
+      await sendPushToUser(recipient.id, {
+        title: `${category}: ${title}`,
+        body: doc_number ? `كتاب رسمي رقم ${doc_number}` : (body.slice(0, 120) || 'تم نشر تبليغ جديد في البوابة'),
+        url: '/',
+        tag: `ann-${announcement.id}`,
+        role: 'subscriber'
+      }).catch(() => {});
     }
 
     // Dispatch strictly individual 1-to-1 emails sequentially with retry
@@ -951,6 +968,14 @@ router.post('/messages/send', upload.single('attachment'), async (req, res, next
         has_attachment: Boolean(attachment),
         created_at: msg.created_at
       });
+
+      await sendPushToUser(recipient.id, {
+        title: 'رسالة خاصة جديدة من الإدارة',
+        body: body ? body.slice(0, 120) : `ملف مرفق: ${attachment.original_name}`,
+        url: '/',
+        tag: `pm-${msg.id}`,
+        role: 'subscriber'
+      }).catch(() => {});
 
       dispatchQueue.push({ recipient, notif, msg });
     }

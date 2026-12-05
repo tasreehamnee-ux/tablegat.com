@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tablegat-pwa-v1';
+const CACHE_NAME = 'tablegat-pwa-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -35,7 +35,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for shell files so app always stays up to date
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -49,14 +48,58 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
+// Background Web Push + Phone App Icon Badge (works even when app is completely closed!)
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'بوابة التبليغات والكتب الرسمية',
+    body: 'لديك تبليغ أو رسالة جديدة.',
+    url: '/',
+    tag: 'tablegat-push',
+    unread_count: 1
+  };
+  try {
+    if (event.data) {
+      payload = { ...payload, ...event.data.json() };
+    }
+  } catch {
+    if (event.data) payload.body = event.data.text();
+  }
+
+  const tasks = [];
+
+  // Set numeric badge on the installed Phone / Desktop App Icon
+  if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
+    const count = Number(payload.unread_count || 1);
+    tasks.push(self.navigator.setAppBadge(count).catch(() => {}));
+  }
+
+  // Display OS-level notification banner on phone lock screen & notification shade
+  tasks.push(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      dir: 'rtl',
+      lang: 'ar',
+      vibrate: [200, 100, 200],
+      tag: payload.tag || 'tablegat-push',
+      renotify: true,
+      data: { url: payload.url || '/' }
+    })
+  );
+
+  event.waitUntil(Promise.all(tasks));
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      if (clients.length > 0) {
-        return clients[0].focus();
+      for (const client of clients) {
+        if ('focus' in client) return client.focus();
       }
-      return self.clients.openWindow('/');
+      return self.clients.openWindow(targetUrl);
     })
   );
 });

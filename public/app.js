@@ -49,8 +49,104 @@
   const modalRoot = document.getElementById('modal-root');
   const toastContainer = document.getElementById('toast-container');
 
-  // ===== PWA Install & Service Worker =====
+  // ===== PWA Install, Web Push & App Icon Badge =====
   let deferredInstallPrompt = null;
+  let pushSubscribedOnDevice = false;
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i++) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function updateAppIconBadge() {
+    try {
+      if (!('setAppBadge' in navigator)) return;
+      if (!state.user) {
+        navigator.clearAppBadge?.().catch(() => {});
+        return;
+      }
+      let total = 0;
+      if (state.user.role === 'admin') {
+        const pending = state.adminUsers.filter((u) => u.status === 'pending').length;
+        total = pending + (state.adminTotalUnreadMsgs || 0);
+      } else if (state.user.status === 'approved') {
+        const unreadAnns = state.announcements.filter((a) => !a.is_read).length;
+        total = unreadAnns + (state.subUnreadMsgCount || 0);
+      }
+      if (total > 0) {
+        navigator.setAppBadge(total).catch(() => {});
+      } else {
+        navigator.clearAppBadge?.().catch(() => {});
+      }
+    } catch {
+      // ignore if platform doesn't support App Badging API
+    }
+  }
+
+  async function subscribeDeviceToWebPush(sendTest = false) {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+      return { ok: false, reason: 'unsupported' };
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const { publicKey } = await api('/api/push/vapid-public-key');
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(publicKey)
+      });
+    }
+    await api('/api/push/subscribe', {
+      method: 'POST',
+      body: { subscription: sub.toJSON(), send_test: sendTest }
+    });
+    pushSubscribedOnDevice = true;
+    return { ok: true };
+  }
+
+  async function handleEnablePhonePush() {
+    try {
+      if (!('Notification' in window)) {
+        if (isIOSDevice() && !isStandaloneApp()) {
+          showToast('في الآيفون: ثبّت التطبيق أولاً على الشاشة الرئيسية ثم فعّل الإشعارات من داخله.', 'info');
+          triggerInstallApp();
+          return;
+        }
+        showToast('هذا المتصفح لا يدعم إشعارات الجهاز.', 'info');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        showToast('لم يتم السماح بالإشعارات في إعدادات الهاتف/المتصفح.', 'error');
+        return;
+      }
+      const res = await subscribeDeviceToWebPush(true);
+      if (res.ok) {
+        showToast('تم تفعيل إشعارات الهاتف وأيقونة التطبيق بنجاح!', 'success');
+      } else {
+        showToast('تم تفعيل تنبيهات المتصفح.', 'success');
+      }
+      render();
+    } catch (err) {
+      showToast(err.message || 'تعذر تفعيل إشعارات الهاتف.', 'error');
+    }
+  }
+
+  async function syncPushIfAlreadyGranted() {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && 'PushManager' in window) {
+        await subscribeDeviceToWebPush(false);
+      }
+    } catch {
+      // ignore silently
+    }
+  }
 
   function isStandaloneApp() {
     return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -504,6 +600,7 @@
         await loadAdminSettingsAndLogs();
       }
       startSSE();
+      syncPushIfAlreadyGranted();
     } else if (state.user.status === 'approved') {
       await Promise.all([
         loadSubscriberAnnouncements(),
@@ -511,11 +608,13 @@
         loadSubscriberMessages(state.subChannel === 'messages')
       ]);
       startSSE();
+      syncPushIfAlreadyGranted();
     }
   }
 
   // ===== Render Dispatcher =====
   function render() {
+    updateAppIconBadge();
     if (!state.user) {
       appEl.innerHTML = renderAuthView();
       bindAuthEvents();
@@ -737,7 +836,7 @@
     const unreadAnns = state.announcements.filter((a) => !a.is_read).length;
     const latestAnn = state.announcements[0] || null;
     const latestMsg = state.subMessages.length ? state.subMessages[state.subMessages.length - 1] : null;
-    const canAskNotif = 'Notification' in window && Notification.permission === 'default';
+    const canAskNotif = !pushSubscribedOnDevice;
 
     return `
       <div class="messenger-app ${state.mobileChatOpen ? 'mobile-chat-open' : ''}">
@@ -1016,20 +1115,7 @@
       render();
     });
 
-    document.getElementById('btn-enable-browser-notifs')?.addEventListener('click', async () => {
-      try {
-        const perm = await Notification.requestPermission();
-        if (perm === 'granted') {
-          showToast('تم تفعيل تنبيهات الجهاز بنجاح.', 'success');
-          showBrowserNotification(state.config.site_name, 'ستصلك تنبيهات التبليغات والرسائل الخاصة فوراً هنا.');
-        } else {
-          showToast('لم يتم السماح بالإشعارات في المتصفح.', 'info');
-        }
-        render();
-      } catch {
-        showToast('المتصفح لا يدعم إشعارات النظام.', 'info');
-      }
-    });
+    document.getElementById('btn-enable-browser-notifs')?.addEventListener('click', handleEnablePhonePush);
 
     appEl.querySelectorAll('[data-sub-channel]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1219,6 +1305,12 @@
           </button>
 
           <div class="rail-spacer"></div>
+
+          ${!pushSubscribedOnDevice ? `
+            <button type="button" class="rail-btn" id="btn-enable-admin-push">
+              <span>التنبيهات</span>
+            </button>
+          ` : ''}
 
           ${!isStandaloneApp() ? `
             <button type="button" class="rail-btn" data-install-app>
@@ -1915,6 +2007,7 @@
   function bindAdminEvents() {
     document.getElementById('btn-logout')?.addEventListener('click', handleLogout);
     document.getElementById('btn-change-pw')?.addEventListener('click', openChangePasswordModal);
+    document.getElementById('btn-enable-admin-push')?.addEventListener('click', handleEnablePhonePush);
     document.getElementById('btn-mobile-back')?.addEventListener('click', () => {
       state.mobileChatOpen = false;
       render();

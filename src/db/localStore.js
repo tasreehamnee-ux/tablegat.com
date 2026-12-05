@@ -37,7 +37,8 @@ class LocalStore {
           announcements: parsed.announcements || {},
           announcement_reads: parsed.announcement_reads || {},
           notifications: parsed.notifications || {},
-          messages: parsed.messages || {}
+          messages: parsed.messages || {},
+          push_subscriptions: parsed.push_subscriptions || {}
         };
       } catch {
         // fall through to fresh store
@@ -51,7 +52,8 @@ class LocalStore {
       announcements: {},
       announcement_reads: {},
       notifications: {},
-      messages: {}
+      messages: {},
+      push_subscriptions: {}
     };
   }
 
@@ -140,6 +142,9 @@ class LocalStore {
     }
     for (const [k, m] of Object.entries(this.data.messages || {})) {
       if (m.subscriber_id === uid) delete this.data.messages[k];
+    }
+    for (const [k, p] of Object.entries(this.data.push_subscriptions || {})) {
+      if (p.user_id === uid) delete this.data.push_subscriptions[k];
     }
     this._save();
   }
@@ -436,6 +441,41 @@ class LocalStore {
       }
     }
     return null;
+  }
+
+  // ===== Mobile / Browser Web Push Subscriptions =====
+  async savePushSubscription(userId, subscription) {
+    const endpoint = String(subscription?.endpoint || '').trim();
+    if (!endpoint) throw new Error('Invalid push subscription endpoint');
+    const id = crypto.createHash('sha256').update(`${userId}:${endpoint}`).digest('hex').slice(0, 40);
+    const record = {
+      id,
+      user_id: String(userId),
+      endpoint,
+      keys: {
+        p256dh: String(subscription.keys?.p256dh || ''),
+        auth: String(subscription.keys?.auth || '')
+      },
+      created_at: nowIso()
+    };
+    if (!this.data.push_subscriptions) this.data.push_subscriptions = {};
+    this.data.push_subscriptions[id] = record;
+    this._save();
+    return { ...record };
+  }
+
+  async listPushSubscriptionsForUser(userId) {
+    const uid = String(userId);
+    return Object.values(this.data.push_subscriptions || {})
+      .filter((p) => p.user_id === uid)
+      .map((p) => ({ ...p }));
+  }
+
+  async deletePushSubscription(id) {
+    if (this.data.push_subscriptions) {
+      delete this.data.push_subscriptions[String(id)];
+      this._save();
+    }
   }
 }
 

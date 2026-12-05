@@ -299,17 +299,19 @@ class FirestoreRestStore {
   async deleteUser(id) {
     const uid = String(id);
     await this.deleteDoc('users', uid);
-    const [sessions, notifs, reads, messages] = await Promise.all([
+    const [sessions, notifs, reads, messages, pushSubs] = await Promise.all([
       this.listCollection('sessions'),
       this.listCollection('notifications'),
       this.listCollection('announcement_reads'),
-      this.listCollection('messages')
+      this.listCollection('messages'),
+      this.listCollection('push_subscriptions')
     ]);
     await Promise.all([
       ...sessions.filter((s) => s.user_id === uid).map((s) => this.deleteDoc('sessions', s.token)),
       ...notifs.filter((n) => n.user_id === uid).map((n) => this.deleteDoc('notifications', n.id)),
       ...reads.filter((r) => r.user_id === uid).map((r) => this.deleteDoc('announcement_reads', `${r.announcement_id}_${r.user_id}`)),
-      ...messages.filter((m) => m.subscriber_id === uid).map((m) => this.deleteDoc('messages', m.id))
+      ...messages.filter((m) => m.subscriber_id === uid).map((m) => this.deleteDoc('messages', m.id)),
+      ...pushSubs.filter((p) => p.user_id === uid).map((p) => this.deleteDoc('push_subscriptions', p.id))
     ]);
   }
 
@@ -599,6 +601,35 @@ class FirestoreRestStore {
       }
     }
     return null;
+  }
+
+  // ===== Mobile / Browser Web Push Subscriptions =====
+  async savePushSubscription(userId, subscription) {
+    const endpoint = String(subscription?.endpoint || '').trim();
+    if (!endpoint) throw new Error('Invalid push subscription endpoint');
+    const id = crypto.createHash('sha256').update(`${userId}:${endpoint}`).digest('hex').slice(0, 40);
+    const record = {
+      id,
+      user_id: String(userId),
+      endpoint,
+      keys: {
+        p256dh: String(subscription.keys?.p256dh || ''),
+        auth: String(subscription.keys?.auth || '')
+      },
+      created_at: nowIso()
+    };
+    await this.setDoc('push_subscriptions', id, record);
+    return record;
+  }
+
+  async listPushSubscriptionsForUser(userId) {
+    const uid = String(userId);
+    const all = await this.listCollection('push_subscriptions');
+    return all.filter((p) => p.user_id === uid);
+  }
+
+  async deletePushSubscription(id) {
+    await this.deleteDoc('push_subscriptions', String(id));
   }
 }
 

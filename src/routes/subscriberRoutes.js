@@ -8,6 +8,7 @@ const {
 } = require('../auth');
 const { getAttachmentReadStream, saveAttachmentFile } = require('../storage');
 const { addClient, removeClient, pushEventToUser } = require('../sse');
+const { getVapidPublicKey, sendPushToUser } = require('../push');
 
 const router = express.Router();
 
@@ -245,7 +246,7 @@ router.post('/messages', requireApproved, msgUpload.single('attachment'), async 
       attachment
     });
 
-    // Notify online Admin(s) via SSE
+    // Notify online Admin(s) via SSE + Mobile Web Push
     const users = await store.listUsers();
     for (const u of users.filter((x) => x.role === 'admin')) {
       pushEventToUser(u.id, 'new_subscriber_message', {
@@ -254,6 +255,13 @@ router.post('/messages', requireApproved, msgUpload.single('attachment'), async 
         body: body.slice(0, 100),
         created_at: created.created_at
       });
+      await sendPushToUser(u.id, {
+        title: `رسالة جديدة من ${req.user.full_name}`,
+        body: body ? body.slice(0, 120) : 'ملف مرفق جديد في المراسلة الخاصة',
+        url: '/',
+        tag: `msg-${req.user.id}`,
+        role: 'admin'
+      }).catch(() => {});
     }
 
     res.status(201).json({
@@ -304,5 +312,41 @@ router.get('/messages/attachments/:id/download', requireApproved, (req, res, nex
 router.get('/messages/attachments/:id/preview', requireApproved, (req, res, next) =>
   handleMessageAttachmentStream(req, res, next, 'inline')
 );
+
+// ===== Mobile & Desktop Background Web Push Subscription Endpoints =====
+router.get('/push/vapid-public-key', requireApproved, async (req, res, next) => {
+  try {
+    const publicKey = await getVapidPublicKey();
+    res.json({ publicKey });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/push/subscribe', requireApproved, async (req, res, next) => {
+  try {
+    const sub = req.body.subscription;
+    if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+      return res.status(400).json({ error: 'بيانات اشتراك الإشعارات غير مكتملة.' });
+    }
+    const store = getStore();
+    await store.savePushSubscription(req.user.id, sub);
+
+    if (req.body.send_test) {
+      await sendPushToUser(req.user.id, {
+        title: 'تم تفعيل إشعارات التطبيق بنجاح',
+        body: 'ستصلك إشعارات التبليغات والرسائل الخاصة مباشرة على أيقونة التطبيق حتى عند إغلاقه.',
+        url: '/',
+        tag: 'push-welcome',
+        role: req.user.role,
+        badgeCount: 1
+      }).catch(() => {});
+    }
+
+    res.json({ ok: true, message: 'تم تفعيل إشعارات الهاتف وأيقونة التطبيق بنجاح.' });
+  } catch (err) {
+    next(err);
+  }
+});
 
 module.exports = router;

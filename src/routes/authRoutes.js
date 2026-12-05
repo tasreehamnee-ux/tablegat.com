@@ -5,6 +5,7 @@ const rateLimit = require('express-rate-limit');
 const { getStore } = require('../db');
 const { saveAttachmentFile } = require('../storage');
 const { sendRegistrationReceivedEmail } = require('../mailer');
+const { sendPushToUser } = require('../push');
 const {
   setSessionCookie,
   clearSessionCookie,
@@ -133,6 +134,18 @@ router.post('/auth/register', authLimiter, idUpload.single('id_document'), async
       recipient_name: user.full_name
     });
     await sendRegistrationReceivedEmail(user, regNotif.id).catch(() => {});
+
+    // Notify Admin(s) via Mobile Web Push about new join request
+    const allUsers = await store.listUsers();
+    for (const adm of allUsers.filter((x) => x.role === 'admin')) {
+      await sendPushToUser(adm.id, {
+        title: 'طلب انضمام عضو جديد',
+        body: `${user.full_name} — ${user.department || user.email}`,
+        url: '/',
+        tag: `join-${user.id}`,
+        role: 'admin'
+      }).catch(() => {});
+    }
 
     res.status(201).json({
       message: 'تم إرسال طلب الانضمام بنجاح. حسابك الآن بانتظار مراجعة وموافقة الأدمن.',
