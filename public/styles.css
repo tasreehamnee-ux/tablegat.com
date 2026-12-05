@@ -444,6 +444,7 @@ textarea.form-control {
 .messenger-app {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   width: 100%;
   overflow: hidden;
   background: var(--white);
@@ -937,7 +938,7 @@ textarea.form-control {
 
 /* Messenger Bottom Composer Bar */
 .msg-composer {
-  padding: 12px 16px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--slate-200);
   background: var(--white);
 }
@@ -1310,14 +1311,37 @@ tr:hover td {
   }
 
   .msg-rail {
+    order: 2;
     width: 100%;
     height: auto;
     flex-direction: row;
     justify-content: space-around;
-    padding: 6px 8px;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
     border-left: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
     overflow-x: auto;
+  }
+
+  .messenger-app.mobile-chat-open .msg-rail {
+    display: none;
+  }
+
+  .msg-sidebar-footer {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .install-banner {
+    margin-top: 14px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--msg-blue-soft);
+    border: 1px solid #b9dfd0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--navy-900);
   }
 
   .rail-brand, .rail-spacer {

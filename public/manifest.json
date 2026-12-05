@@ -1,0 +1,27 @@
+{
+  "name": "بوابة التبليغات والكتب الرسمية",
+  "short_name": "التبليغات",
+  "description": "منصة رسمية آمنة للتبليغات والكتب الرسمية والمراسلة الخاصة المستقلة",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "dir": "rtl",
+  "lang": "ar",
+  "theme_color": "#062b20",
+  "background_color": "#f3f7f5",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

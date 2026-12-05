@@ -49,6 +49,74 @@
   const modalRoot = document.getElementById('modal-root');
   const toastContainer = document.getElementById('toast-container');
 
+  // ===== PWA Install & Service Worker =====
+  let deferredInstallPrompt = null;
+
+  function isStandaloneApp() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+
+  function isIOSDevice() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+  }
+
+  function registerServiceWorker() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (state.user !== undefined) render();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    showToast('تم تثبيت التطبيق على جهازك بنجاح.', 'success');
+    render();
+  });
+
+  async function triggerInstallApp() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      try {
+        await deferredInstallPrompt.userChoice;
+      } catch {}
+      deferredInstallPrompt = null;
+      render();
+      return;
+    }
+
+    openModal(`
+      <div class="modal-header">
+        <h3>تثبيت التطبيق على الهاتف</h3>
+        <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
+      </div>
+      <div class="modal-body" style="font-size:14px;line-height:1.9;">
+        ${isIOSDevice() ? `
+          <p style="margin-top:0;"><strong>لتثبيت التطبيق على جهاز آيفون (Safari):</strong></p>
+          <ol style="padding-right:20px;margin:0;">
+            <li>اضغط على زر <strong>المشاركة (Share)</strong> أسفل شاشة متصفح Safari.</li>
+            <li>انزل للأسفل واختر <strong>«إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</strong>.</li>
+            <li>اضغط <strong>إضافة (Add)</strong> — وسيظهر التطبيق بأيقونته على شاشة هاتفك ويعمل بملء الشاشة مثل أي تطبيق!</li>
+          </ol>
+        ` : `
+          <p style="margin-top:0;"><strong>لتثبيت التطبيق على هاتف أندرويد أو الكمبيوتر:</strong></p>
+          <ol style="padding-right:20px;margin:0;">
+            <li>اضغط على قائمة المتصفح (النقاط الثلاث أعلى الشاشة في Chrome أو Edge).</li>
+            <li>اختر <strong>«تثبيت التطبيق» (Install app)</strong> أو <strong>«الإضافة إلى الشاشة الرئيسية» (Add to Home screen)</strong>.</li>
+            <li>اضغط <strong>تثبيت (Install)</strong> — وسيعمل كتطبيق مستقل على جهازك بملء الشاشة!</li>
+          </ol>
+        `}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal>فهمت</button>
+      </div>
+    `, 'modal-sm');
+  }
+
   // ===== Utilities =====
   function esc(value) {
     return String(value ?? '')
@@ -556,6 +624,11 @@
                 <button type="submit" class="btn btn-emerald btn-block">إرسال طلب الانضمام</button>
               </form>
             `}
+            ${!isStandaloneApp() ? `
+              <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--slate-200);text-align:center;">
+                <button type="button" class="btn btn-soft btn-block" data-install-app>تثبيت التطبيق على الهاتف / الجهاز</button>
+              </div>
+            ` : ''}
           </div>
         </div>
       </div>
@@ -725,6 +798,7 @@
               <div style="font-size:11px;color:var(--slate-500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(state.user.email)}</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${!isStandaloneApp() ? `<button type="button" class="btn btn-primary btn-sm" data-install-app>تثبيت التطبيق</button>` : ''}
               ${canAskNotif ? `<button type="button" class="btn btn-soft btn-sm" id="btn-enable-browser-notifs">تفعيل التنبيهات</button>` : ''}
               <button type="button" class="btn btn-soft btn-sm" id="btn-change-pw">كلمة المرور</button>
               <button type="button" class="btn btn-outline btn-sm" id="btn-logout">خروج</button>
@@ -1145,6 +1219,12 @@
           </button>
 
           <div class="rail-spacer"></div>
+
+          ${!isStandaloneApp() ? `
+            <button type="button" class="rail-btn" data-install-app>
+              <span>تثبيت</span>
+            </button>
+          ` : ''}
 
           <button type="button" class="rail-btn" id="btn-change-pw">
             <span>حسابي</span>
@@ -2733,5 +2813,12 @@
     render();
   }
 
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-install-app]')) {
+      triggerInstallApp();
+    }
+  });
+
+  registerServiceWorker();
   init();
 })();
