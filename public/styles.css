@@ -1,31 +1,31 @@
 :root {
-  --msg-blue: #0084ff;
-  --msg-blue-hover: #0073e6;
-  --msg-blue-soft: #e7f3ff;
-  --navy-900: #0b1f33;
-  --navy-800: #0f2942;
-  --navy-700: #173a5e;
-  --navy-100: #e8eff6;
-  --emerald-600: #059669;
-  --emerald-100: #d1fae5;
-  --amber-600: #d97706;
+  --msg-blue: #0d6b4f;
+  --msg-blue-hover: #09543d;
+  --msg-blue-soft: #e6f4ef;
+  --navy-900: #062b20;
+  --navy-800: #0a3d2e;
+  --navy-700: #115843;
+  --navy-100: #e3f1ec;
+  --emerald-600: #0d7a57;
+  --emerald-100: #d5f2e7;
+  --amber-600: #b7791f;
   --amber-100: #fef3c7;
-  --red-600: #dc2626;
+  --red-600: #c53030;
   --red-100: #fee2e2;
-  --slate-900: #050505;
-  --slate-700: #334155;
-  --slate-500: #65676b;
-  --slate-300: #ced0d4;
-  --slate-200: #e4e6eb;
-  --slate-100: #f0f2f5;
-  --bg-page: #f0f2f5;
+  --slate-900: #0f1d18;
+  --slate-700: #30443d;
+  --slate-500: #5c7069;
+  --slate-300: #c6d4ce;
+  --slate-200: #dce6e2;
+  --slate-100: #eef3f1;
+  --bg-page: #f3f7f5;
   --white: #ffffff;
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.16);
+  --shadow-sm: 0 1px 2px rgba(6, 43, 32, 0.06);
+  --shadow-md: 0 6px 24px rgba(6, 43, 32, 0.08);
+  --shadow-lg: 0 16px 48px rgba(6, 43, 32, 0.16);
 }
 
 *, *::before, *::after {
@@ -179,7 +179,7 @@ button, input, select, textarea {
   font-weight: 700;
 }
 
-.badge-blue { background: var(--msg-blue-soft); color: #005ecb; }
+.badge-blue { background: var(--msg-blue-soft); color: #09543d; }
 .badge-navy { background: var(--navy-100); color: var(--navy-800); }
 .badge-emerald { background: var(--emerald-100); color: #065f46; }
 .badge-amber { background: var(--amber-100); color: #92400e; }
@@ -216,7 +216,7 @@ button, input, select, textarea {
   font-size: 15px;
   font-weight: 800;
   color: var(--white);
-  background: linear-gradient(135deg, #0084ff, #0062cc);
+  background: linear-gradient(135deg, #0d6b4f, #084b36);
   flex-shrink: 0;
   user-select: none;
 }
@@ -266,7 +266,7 @@ button, input, select, textarea {
 .form-control:focus {
   outline: none;
   border-color: var(--msg-blue);
-  box-shadow: 0 0 0 3px rgba(0, 132, 255, 0.14);
+  box-shadow: 0 0 0 3px rgba(13, 107, 79, 0.16);
 }
 
 textarea.form-control {
@@ -345,8 +345,8 @@ textarea.form-control {
   justify-content: center;
   padding: 24px 16px;
   background:
-    radial-gradient(circle at 20% 15%, rgba(0, 132, 255, 0.12), transparent 45%),
-    radial-gradient(circle at 80% 85%, rgba(15, 41, 66, 0.10), transparent 45%),
+    radial-gradient(circle at 20% 15%, rgba(13, 107, 79, 0.12), transparent 45%),
+    radial-gradient(circle at 80% 85%, rgba(6, 43, 32, 0.10), transparent 45%),
     var(--bg-page);
 }
 
@@ -361,7 +361,7 @@ textarea.form-control {
 }
 
 .auth-hero {
-  background: linear-gradient(135deg, var(--navy-900), #0066cc);
+  background: linear-gradient(135deg, var(--navy-900), var(--msg-blue));
   color: var(--white);
   padding: 28px 24px 22px;
   text-align: center;
@@ -584,10 +584,10 @@ textarea.form-control {
 
 .msg-privacy-strip {
   padding: 8px 14px;
-  background: #eff6ff;
-  border-bottom: 1px solid #dbeafe;
+  background: #edf7f3;
+  border-bottom: 1px solid #cde7dc;
   font-size: 11.5px;
-  color: #1e40af;
+  color: #09543d;
   font-weight: 600;
 }
 
@@ -746,7 +746,7 @@ textarea.form-control {
 }
 
 .msg-stream.channel-bg {
-  background: #f5f7fb;
+  background: #f4f8f6;
 }
 
 /* Messenger Chat Row + Bubble */
@@ -869,8 +869,8 @@ textarea.form-control {
 }
 
 .official-bubble.unread {
-  background: #f8fbff;
-  border-color: #bfdbfe;
+  background: #f5fbf8;
+  border-color: #a7d9c6;
 }
 
 .official-bubble-top {
