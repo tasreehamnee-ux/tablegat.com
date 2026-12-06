@@ -1,10 +1,11 @@
-const CACHE_NAME = 'tablegat-pwa-v3';
+const CACHE_NAME = 'tablegat-pwa-v4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
   '/manifest.json',
+  '/icons/logo.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];

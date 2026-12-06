@@ -1,31 +1,31 @@
 :root {
-  --msg-blue: #0d6b4f;
-  --msg-blue-hover: #09543d;
-  --msg-blue-soft: #e6f4ef;
-  --navy-900: #062b20;
-  --navy-800: #0a3d2e;
-  --navy-700: #115843;
-  --navy-100: #e3f1ec;
-  --emerald-600: #0d7a57;
-  --emerald-100: #d5f2e7;
+  --msg-blue: #004aad;
+  --msg-blue-hover: #003b8e;
+  --msg-blue-soft: #e6effc;
+  --navy-900: #002761;
+  --navy-800: #003b8e;
+  --navy-700: #0c4da2;
+  --navy-100: #e5eefb;
+  --emerald-600: #004aad;
+  --emerald-100: #dceafe;
   --amber-600: #b7791f;
   --amber-100: #fef3c7;
   --red-600: #c53030;
   --red-100: #fee2e2;
-  --slate-900: #0f1d18;
-  --slate-700: #30443d;
-  --slate-500: #5c7069;
-  --slate-300: #c6d4ce;
-  --slate-200: #dce6e2;
-  --slate-100: #eef3f1;
-  --bg-page: #f3f7f5;
+  --slate-900: #0f172a;
+  --slate-700: #334155;
+  --slate-500: #64748b;
+  --slate-300: #cbd5e1;
+  --slate-200: #dbe4f0;
+  --slate-100: #eef3f9;
+  --bg-page: #f3f6fb;
   --white: #ffffff;
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
-  --shadow-sm: 0 1px 2px rgba(6, 43, 32, 0.06);
-  --shadow-md: 0 6px 24px rgba(6, 43, 32, 0.08);
-  --shadow-lg: 0 16px 48px rgba(6, 43, 32, 0.16);
+  --shadow-sm: 0 1px 2px rgba(0, 39, 97, 0.06);
+  --shadow-md: 0 6px 24px rgba(0, 39, 97, 0.08);
+  --shadow-lg: 0 16px 48px rgba(0, 39, 97, 0.16);
 }
 
 *, *::before, *::after {
@@ -123,7 +123,7 @@ button, input, select, textarea {
   color: var(--white);
 }
 .btn-emerald:hover:not(:disabled) {
-  background: #047857;
+  background: #1e40af;
 }
 
 .btn-danger {
@@ -179,9 +179,9 @@ button, input, select, textarea {
   font-weight: 700;
 }
 
-.badge-blue { background: var(--msg-blue-soft); color: #09543d; }
+.badge-blue { background: var(--msg-blue-soft); color: #1e40af; }
 .badge-navy { background: var(--navy-100); color: var(--navy-800); }
-.badge-emerald { background: var(--emerald-100); color: #065f46; }
+.badge-emerald { background: var(--emerald-100); color: #1d4ed8; }
 .badge-amber { background: var(--amber-100); color: #92400e; }
 .badge-red { background: var(--red-100); color: #991b1b; }
 .badge-slate { background: var(--slate-100); color: var(--slate-700); }
@@ -216,7 +216,7 @@ button, input, select, textarea {
   font-size: 15px;
   font-weight: 800;
   color: var(--white);
-  background: linear-gradient(135deg, #0d6b4f, #084b36);
+  background: linear-gradient(135deg, #2563eb, #1e40af);
   flex-shrink: 0;
   user-select: none;
 }
@@ -232,7 +232,7 @@ button, input, select, textarea {
 }
 
 .avatar.emerald {
-  background: linear-gradient(135deg, #059669, #047857);
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
 }
 
 .avatar.slate {
@@ -266,7 +266,7 @@ button, input, select, textarea {
 .form-control:focus {
   outline: none;
   border-color: var(--msg-blue);
-  box-shadow: 0 0 0 3px rgba(13, 107, 79, 0.16);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.16);
 }
 
 textarea.form-control {
@@ -345,8 +345,8 @@ textarea.form-control {
   justify-content: center;
   padding: 24px 16px;
   background:
-    radial-gradient(circle at 20% 15%, rgba(13, 107, 79, 0.12), transparent 45%),
-    radial-gradient(circle at 80% 85%, rgba(6, 43, 32, 0.10), transparent 45%),
+    radial-gradient(circle at 20% 15%, rgba(29, 78, 216, 0.12), transparent 45%),
+    radial-gradient(circle at 80% 85%, rgba(11, 31, 59, 0.10), transparent 45%),
     var(--bg-page);
 }
 
@@ -368,18 +368,45 @@ textarea.form-control {
 }
 
 .auth-logo-mark {
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
+  width: 86px;
+  height: 86px;
+  border-radius: 50%;
   margin: 0 auto 12px;
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: #003b8e;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 6px 20px rgba(0, 20, 60, 0.32);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 0;
+  overflow: hidden;
+}
+
+.auth-logo-mark img,
+.rail-brand img,
+.sidebar-brand-logo img,
+.avatar-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sidebar-brand-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #003b8e;
+  border: 1.5px solid #bfd5f8;
+  box-shadow: 0 2px 6px rgba(0, 59, 142, 0.18);
+}
+
+.avatar.avatar-logo {
+  padding: 0;
+  overflow: hidden;
+  background: #003b8e;
+  border: 1px solid rgba(0, 59, 142, 0.25);
 }
 
 .auth-hero h1 {
@@ -465,17 +492,17 @@ textarea.form-control {
 }
 
 .rail-brand {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: var(--msg-blue);
-  color: var(--white);
-  font-size: 17px;
-  font-weight: 800;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #003b8e;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 10px;
+  flex-shrink: 0;
 }
 
 .rail-btn {
@@ -585,10 +612,10 @@ textarea.form-control {
 
 .msg-privacy-strip {
   padding: 8px 14px;
-  background: #edf7f3;
-  border-bottom: 1px solid #cde7dc;
+  background: #ebf3ff;
+  border-bottom: 1px solid #c9ddfb;
   font-size: 11.5px;
-  color: #09543d;
+  color: #1e40af;
   font-weight: 600;
 }
 
@@ -747,7 +774,7 @@ textarea.form-control {
 }
 
 .msg-stream.channel-bg {
-  background: #f4f8f6;
+  background: #f4f7fc;
 }
 
 /* Messenger Chat Row + Bubble */
@@ -870,8 +897,8 @@ textarea.form-control {
 }
 
 .official-bubble.unread {
-  background: #f5fbf8;
-  border-color: #a7d9c6;
+  background: #f3f7ff;
+  border-color: #aac5f6;
 }
 
 .official-bubble-top {
@@ -1295,7 +1322,7 @@ tr:hover td {
   animation: slideIn 0.2s ease;
 }
 
-.toast.success { background: #065f46; }
+.toast.success { background: #1e40af; }
 .toast.error { background: #991b1b; }
 .toast.info { background: var(--msg-blue); }
 
@@ -1335,7 +1362,7 @@ tr:hover td {
     padding: 10px 14px;
     border-radius: 12px;
     background: var(--msg-blue-soft);
-    border: 1px solid #b9dfd0;
+    border: 1px solid #bfd5f8;
     display: flex;
     align-items: center;
     justify-content: space-between;

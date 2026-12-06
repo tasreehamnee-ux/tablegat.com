@@ -724,7 +724,7 @@
       <div class="auth-wrapper">
         <div class="auth-card">
           <div class="auth-hero">
-            <div class="auth-logo-mark">ت</div>
+            <div class="auth-logo-mark"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
             <h1>${esc(state.config.site_name)}</h1>
             <p>${esc(state.config.site_subtitle)}</p>
             <div class="privacy-pill-auth">خصوصية تامة — لا أحد يعلم بالمشتركين الآخرين</div>
@@ -869,7 +869,7 @@
       <div class="auth-wrapper">
         <div class="auth-card pending-card">
           <div class="auth-hero">
-            <div class="auth-logo-mark">ت</div>
+            <div class="auth-logo-mark"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
             <h1>طلبك قيد المراجعة</h1>
             <p>${esc(state.config.site_name)}</p>
           </div>
@@ -916,9 +916,12 @@
       <div class="messenger-app ${state.mobileChatOpen ? 'mobile-chat-open' : ''}">
         <aside class="msg-sidebar">
           <div class="msg-sidebar-header">
-            <div>
-              <h1 class="msg-sidebar-title">المحادثات</h1>
-              <div class="msg-sidebar-sub">${esc(state.config.site_name)}</div>
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <div class="sidebar-brand-logo"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+              <div style="min-width:0;">
+                <h1 class="msg-sidebar-title">المحادثات</h1>
+                <div class="msg-sidebar-sub">${esc(state.config.site_name)}</div>
+              </div>
             </div>
             <div class="avatar sm">${esc(getInitials(state.user.full_name))}</div>
           </div>
@@ -933,8 +936,8 @@
               <button type="button" class="btn btn-primary btn-sm" id="btn-enable-browser-notifs-banner">تفعيل الآن</button>
             </div>
           ` : `
-            <div style="padding:7px 12px;background:#e6f4ef;border-bottom:1px solid #c5e3d7;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span style="font-size:11.5px;font-weight:700;color:#0a4d39;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
+            <div style="padding:7px 12px;background:#e8f0fe;border-bottom:1px solid #bfd5f8;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;font-weight:700;color:#1e3a8a;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
               <button type="button" class="btn btn-soft btn-sm" id="btn-test-phone-push">اختبار إشعار</button>
             </div>
           `}
@@ -943,7 +946,7 @@
             <div class="msg-section-label">قنواتك الخاصة مع الإدارة</div>
 
             <button type="button" class="msg-chat-item ${state.subChannel === 'announcements' ? 'active' : ''}" data-sub-channel="announcements">
-              <div class="avatar navy">ت</div>
+              <div class="avatar avatar-logo"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
               <div class="msg-chat-item-body">
                 <div class="msg-chat-item-top">
                   <span class="msg-chat-item-name">التبليغات والكتب الرسمية</span>
@@ -1022,7 +1025,7 @@
       <div class="msg-stage-header">
         <div class="msg-stage-peer">
           <button type="button" class="btn btn-soft btn-sm msg-mobile-back" id="btn-mobile-back">رجوع</button>
-          <div class="avatar navy sm">ت</div>
+          <div class="avatar avatar-logo sm"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
           <div>
             <h2 class="msg-stage-name">التبليغات والكتب الرسمية</h2>
             <div class="msg-stage-sub">قناة رسمية خاصة بحسابك — الاطلاع وتنزيل الكتب الرسمية</div>
@@ -1368,7 +1371,7 @@
     return `
       <div class="messenger-app ${isChats && state.mobileChatOpen ? 'mobile-chat-open' : ''}">
         <nav class="msg-rail" aria-label="القائمة الرئيسية">
-          <div class="rail-brand">ت</div>
+          <div class="rail-brand"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
 
           <button type="button" class="rail-btn ${state.adminSection === 'chats' ? 'active' : ''}" data-admin-section="chats">
             <span>المحادثات</span>
@@ -1447,9 +1450,12 @@
     return `
       <aside class="msg-sidebar">
         <div class="msg-sidebar-header">
-          <div>
-            <h1 class="msg-sidebar-title">المحادثات</h1>
-            <div class="msg-sidebar-sub">لوحة الأدمن — ${esc(state.config.site_name)}</div>
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <div class="sidebar-brand-logo"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+            <div style="min-width:0;">
+              <h1 class="msg-sidebar-title">المحادثات</h1>
+              <div class="msg-sidebar-sub">لوحة الأدمن — ${esc(state.config.site_name)}</div>
+            </div>
           </div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn btn-primary btn-sm" id="btn-open-compose-msg">+ رسالة</button>
@@ -1463,8 +1469,8 @@
             <button type="button" class="btn btn-primary btn-sm" id="btn-enable-admin-push-banner">تفعيل الآن</button>
           </div>
         ` : `
-          <div style="padding:7px 12px;background:#e6f4ef;border-bottom:1px solid #c5e3d7;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span style="font-size:11.5px;font-weight:700;color:#0a4d39;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
+          <div style="padding:7px 12px;background:#e8f0fe;border-bottom:1px solid #bfd5f8;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11.5px;font-weight:700;color:#1e3a8a;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
             <button type="button" class="btn btn-soft btn-sm" id="btn-test-phone-push">اختبار إشعار</button>
           </div>
         `}
