@@ -628,6 +628,10 @@ class FirestoreRestStore {
     return all.filter((p) => p.user_id === uid);
   }
 
+  async listAllPushSubscriptions() {
+    return this.listCollection('push_subscriptions');
+  }
+
   async deletePushSubscription(id) {
     await this.deleteDoc('push_subscriptions', String(id));
   }

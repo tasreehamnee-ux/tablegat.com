@@ -512,6 +512,7 @@ async function dispatchEmailQueue(items, sendOneFn) {
 }
 
 module.exports = {
+  resolveRuntimeMailConfig,
   sendIndividualAnnouncementEmail,
   sendRegistrationReceivedEmail,
   sendAccountApprovedEmail,

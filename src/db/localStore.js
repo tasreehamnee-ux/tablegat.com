@@ -471,6 +471,10 @@ class LocalStore {
       .map((p) => ({ ...p }));
   }
 
+  async listAllPushSubscriptions() {
+    return Object.values(this.data.push_subscriptions || {}).map((p) => ({ ...p }));
+  }
+
   async deletePushSubscription(id) {
     if (this.data.push_subscriptions) {
       delete this.data.push_subscriptions[String(id)];

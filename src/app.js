@@ -8,6 +8,7 @@ const { attachUser } = require('./auth');
 const authRoutes = require('./routes/authRoutes');
 const subscriberRoutes = require('./routes/subscriberRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const devRoutes = require('./routes/devRoutes');
 
 function createApp() {
   const app = express();
@@ -79,6 +80,7 @@ function createApp() {
   app.use('/api', attachUser);
 
   // API routes
+  app.use('/api/dev', devRoutes);
   app.use('/api', authRoutes);
   app.use('/api', subscriberRoutes);
   app.use('/api/admin', adminRoutes);
@@ -86,6 +88,11 @@ function createApp() {
   // Static frontend ONLY (uploads are NEVER exposed publicly!)
   const publicDir = path.resolve(__dirname, '..', 'public');
   app.use(express.static(publicDir));
+
+  // Dedicated Developer Control Panel page (completely hidden from regular portal UI)
+  app.get(['/dev', '/dev/*'], (req, res) => {
+    return res.sendFile(path.join(publicDir, 'dev.html'));
+  });
 
   // SPA fallback
   app.get('*', (req, res) => {
