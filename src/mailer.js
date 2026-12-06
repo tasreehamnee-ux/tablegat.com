@@ -29,7 +29,7 @@ function buildAnnouncementEmailHtml({ settings, recipient, announcement }) {
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="UTF-8" /></head>
-<body style="margin:0;padding:24px;background:#F4F6F9;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1E293B;direction:rtl;">
+<body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 4px 20px rgba(15,41,66,0.06);">
     <div style="background:#003B8E;color:#FFFFFF;padding:24px 28px;">
       <div style="font-size:13px;opacity:0.85;margin-bottom:6px;">${escapeHtml(settings.site_name)}</div>
@@ -76,7 +76,7 @@ function buildRegistrationReceivedEmailHtml({ settings, recipient }) {
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="UTF-8" /></head>
-<body style="margin:0;padding:24px;background:#F4F6F9;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1E293B;direction:rtl;">
+<body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
     <div style="background:#003B8E;color:#FFFFFF;padding:22px 26px;">
       <h1 style="margin:0;font-size:19px;">${escapeHtml(settings.site_name)}</h1>
@@ -99,7 +99,7 @@ function buildPrivateMessageEmailHtml({ settings, recipient, messageBody, hasAtt
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="UTF-8" /></head>
-<body style="margin:0;padding:24px;background:#F4F6F9;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1E293B;direction:rtl;">
+<body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:580px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
     <div style="background:#003B8E;color:#FFFFFF;padding:22px 26px;">
       <div style="font-size:13px;opacity:0.85;margin-bottom:4px;">${escapeHtml(settings.site_name)}</div>
@@ -129,7 +129,7 @@ function buildApprovalEmailHtml({ settings, recipient }) {
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="UTF-8" /></head>
-<body style="margin:0;padding:24px;background:#F4F6F9;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#1E293B;direction:rtl;">
+<body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
     <div style="background:#003B8E;color:#FFFFFF;padding:22px 26px;">
       <h1 style="margin:0;font-size:19px;">${escapeHtml(settings.site_name)}</h1>
@@ -456,7 +456,7 @@ async function sendTestEmail(targetEmail) {
     toEmail: targetEmail,
     toName: targetEmail,
     subject: `رسالة اختبار - ${settings.site_name}`,
-    html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;padding:20px;">
+    html: `<div dir="rtl" style="font-family:Arial,Tahoma,sans-serif;font-weight:bold;padding:20px;">
       <h2 style="color:#003B8E;">نجح إعداد إرسال الإشعارات البريدية</h2>
       <p>إعدادات البريد في <strong>${escapeHtml(settings.site_name)}</strong> تعمل بشكل صحيح وسيتم إرسال إشعارات التبليغات لكل مشترك بشكل فردي وسري.</p>
     </div>`

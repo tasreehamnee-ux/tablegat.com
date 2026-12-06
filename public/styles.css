@@ -36,7 +36,8 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: 'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif;
+  font-family: Arial, 'Helvetica Neue', Tahoma, sans-serif;
+  font-weight: 700;
   background: var(--bg-page);
   color: var(--slate-900);
   direction: rtl;
@@ -50,6 +51,7 @@ html, body {
 
 button, input, select, textarea {
   font-family: inherit;
+  font-weight: 700;
 }
 
 .hidden {
@@ -297,7 +299,7 @@ textarea.form-control {
   align-items: center;
   gap: 8px;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--slate-700);
   cursor: pointer;
 }
@@ -616,7 +618,7 @@ textarea.form-control {
   border-bottom: 1px solid #c9ddfb;
   font-size: 11.5px;
   color: #1e40af;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .msg-chat-list {
@@ -1318,7 +1320,7 @@ tr:hover td {
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 700;
   animation: slideIn 0.2s ease;
 }
 
