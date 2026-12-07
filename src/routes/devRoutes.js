@@ -312,12 +312,68 @@ router.get('/dashboard', requireDeveloper, async (req, res, next) => {
       })
       .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
 
+    // Compute accurate deduplicated Firestore storage usage (Spark Free Plan = 1024 MB)
+    const seenBlobs = new Set();
+    let annFilesBytes = 0;
+    let annFilesCount = 0;
+    for (const ann of announcements) {
+      for (const att of ann.attachments || []) {
+        const key = att.stored_name || att.id;
+        if (!key || seenBlobs.has(key)) continue;
+        seenBlobs.add(key);
+        annFilesBytes += Number(att.size_bytes || 0);
+        annFilesCount += 1;
+      }
+    }
+
+    let msgFilesBytes = 0;
+    let msgFilesCount = 0;
+    for (const m of messages) {
+      if (!m.attachment) continue;
+      const key = m.attachment.stored_name || m.attachment.id;
+      if (!key || seenBlobs.has(key)) continue;
+      seenBlobs.add(key);
+      msgFilesBytes += Number(m.attachment.size_bytes || 0);
+      msgFilesCount += 1;
+    }
+
+    let idDocsBytes = 0;
+    let idDocsCount = 0;
+    for (const u of users) {
+      if (!u.id_document) continue;
+      const key = u.id_document.stored_name || u.id_document.id;
+      if (!key || seenBlobs.has(key)) continue;
+      seenBlobs.add(key);
+      idDocsBytes += Number(u.id_document.size_bytes || 0);
+      idDocsCount += 1;
+    }
+
+    const rawBlobsBytes = annFilesBytes + msgFilesBytes + idDocsBytes;
+    const estimatedMetadataBytes = Buffer.byteLength(
+      JSON.stringify({ users, groups, announcements, reads, messages, emailLogs, pushSubs }),
+      'utf8'
+    );
+    // Base64 storage in Firestore adds ~34% overhead on top of raw binary size
+    const estimatedFirestoreBytes = Math.round(rawBlobsBytes * 1.34) + estimatedMetadataBytes;
+    const quotaBytes = 1024 * 1024 * 1024; // 1 GB Spark Free Plan
+    const usedPercent = Math.min(100, Number(((estimatedFirestoreBytes / quotaBytes) * 100).toFixed(2)));
+
     const creds = resolveDevCredentials(settings);
 
     res.json({
       developer: {
         email: creds.email,
         using_default_password: creds.usingDefaultPassword
+      },
+      storage: {
+        quota_bytes: quotaBytes,
+        estimated_used_bytes: estimatedFirestoreBytes,
+        used_percent: usedPercent,
+        raw_blobs_bytes: rawBlobsBytes,
+        metadata_bytes: estimatedMetadataBytes,
+        announcement_files: { count: annFilesCount, bytes: annFilesBytes },
+        message_files: { count: msgFilesCount, bytes: msgFilesBytes },
+        id_documents: { count: idDocsCount, bytes: idDocsBytes }
       },
       system: {
         site_name: settings.site_name,

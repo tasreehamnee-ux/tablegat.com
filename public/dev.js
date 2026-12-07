@@ -39,6 +39,13 @@
     }
   }
 
+  function formatBytes(bytes) {
+    const b = Number(bytes || 0);
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
   function formatUptime(sec) {
     const s = Number(sec || 0);
     const d = Math.floor(s / 86400);
@@ -301,6 +308,18 @@
   function renderOverviewTab(d) {
     const s = d.stats || {};
     const sys = d.system || {};
+    const st = d.storage || {
+      quota_bytes: 1024 * 1024 * 1024,
+      estimated_used_bytes: 0,
+      used_percent: 0,
+      metadata_bytes: 0,
+      announcement_files: { count: 0, bytes: 0 },
+      message_files: { count: 0, bytes: 0 },
+      id_documents: { count: 0, bytes: 0 }
+    };
+    const barColor = st.used_percent >= 80 ? '#c53030' : st.used_percent >= 50 ? '#b7791f' : '#004aad';
+    const barLabel = st.used_percent >= 80 ? 'قارب على الامتلاء' : st.used_percent >= 50 ? 'استخدام متوسط' : 'المساحة آمنة وممتازة';
+    const barBadge = st.used_percent >= 80 ? 'badge-red' : st.used_percent >= 50 ? 'badge-amber' : 'badge-blue';
     const admins = (d.users || []).filter((u) => u.role === 'admin');
 
     return `
@@ -320,6 +339,40 @@
         <div class="kpi-card">
           <div class="kpi-label">أجهزة إشعارات الهاتف</div>
           <div class="kpi-value">${s.total_push_devices ?? 0}</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <h3>استهلاك مساحة قاعدة البيانات (خطة Firebase المجانية — 1 GB)</h3>
+          <span class="badge ${barBadge}">${barLabel} (${st.used_percent}%)</span>
+        </div>
+        <div class="card-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+            <span>المساحة المستخدمة التقديرية: <strong>${formatBytes(st.estimated_used_bytes)}</strong> من أصل <strong>1024 MB (1 GB)</strong></span>
+            <span style="color:var(--slate-500);">المتبقي: ${formatBytes(Math.max(0, st.quota_bytes - st.estimated_used_bytes))}</span>
+          </div>
+          <div style="width:100%;height:14px;background:#e5eefb;border-radius:999px;overflow:hidden;margin-bottom:14px;">
+            <div style="height:100%;width:${Math.max(st.used_percent, st.estimated_used_bytes > 0 ? 1 : 0)}%;background:${barColor};border-radius:999px;transition:width 0.3s ease;"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;font-size:12.5px;">
+            <div style="padding:10px 12px;border:1px solid var(--slate-200);border-radius:10px;background:#f8fbff;">
+              <div style="color:var(--slate-500);">الكتب الرسمية (${st.announcement_files?.count ?? 0} ملف)</div>
+              <div style="font-size:15px;color:var(--navy-900);margin-top:3px;">${formatBytes(st.announcement_files?.bytes)}</div>
+            </div>
+            <div style="padding:10px 12px;border:1px solid var(--slate-200);border-radius:10px;background:#f8fbff;">
+              <div style="color:var(--slate-500);">مرفقات المراسلات (${st.message_files?.count ?? 0} ملف)</div>
+              <div style="font-size:15px;color:var(--navy-900);margin-top:3px;">${formatBytes(st.message_files?.bytes)}</div>
+            </div>
+            <div style="padding:10px 12px;border:1px solid var(--slate-200);border-radius:10px;background:#f8fbff;">
+              <div style="color:var(--slate-500);">وثائق الهوية (${st.id_documents?.count ?? 0} ملف)</div>
+              <div style="font-size:15px;color:var(--navy-900);margin-top:3px;">${formatBytes(st.id_documents?.bytes)}</div>
+            </div>
+            <div style="padding:10px 12px;border:1px solid var(--slate-200);border-radius:10px;background:#f8fbff;">
+              <div style="color:var(--slate-500);">النصوص والبيانات والسجلات</div>
+              <div style="font-size:15px;color:var(--navy-900);margin-top:3px;">${formatBytes(st.metadata_bytes)}</div>
+            </div>
+          </div>
         </div>
       </div>
 

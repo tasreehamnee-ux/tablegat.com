@@ -935,12 +935,15 @@ router.post('/messages/send', upload.single('attachment'), async (req, res, next
         ? target_group_ids.join(',')
         : null;
 
+    // Save attachment blob ONCE for all recipients (avoids storage duplication across members)
+    // while giving each recipient a strictly isolated attachment.id for zero-leak access control.
+    const sharedSavedBlob = req.file ? await saveAttachmentFile(req.file) : null;
+
     const dispatchQueue = [];
     for (const recipient of recipients) {
-      let attachment = null;
-      if (req.file) {
-        attachment = await saveAttachmentFile(req.file);
-      }
+      const attachment = sharedSavedBlob
+        ? { ...sharedSavedBlob, id: crypto.randomUUID() }
+        : null;
 
       const msg = await store.createMessage({
         subscriber_id: recipient.id,
