@@ -727,7 +727,6 @@
             <div class="auth-logo-mark"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
             <h1>${esc(state.config.site_name)}</h1>
             <p>${esc(state.config.site_subtitle)}</p>
-            <div class="privacy-pill-auth">خصوصية تامة — لا أحد يعلم بالمشتركين الآخرين</div>
           </div>
 
           ${canReg ? `
