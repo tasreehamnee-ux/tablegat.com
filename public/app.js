@@ -755,12 +755,12 @@
             ` : tab === 'login' ? `
               <form id="login-form" autocomplete="off">
                 <div class="form-group">
-                  <label class="form-label">البريد الإلكتروني / اسم الموظف أو رقم الهوية</label>
-                  <input type="text" name="identifier" class="form-control" required placeholder="أدخل البريد الإلكتروني أو اسم الموظف / رقم الهوية" autocomplete="off" />
+                  <label class="form-label">البريد الإلكتروني</label>
+                  <input type="text" name="identifier" class="form-control" required placeholder="أدخل البريد الإلكتروني" autocomplete="off" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">كلمة المرور</label>
-                  <input type="password" name="password" class="form-control" placeholder="أدخل كلمة المرور (للإدارة)" autocomplete="new-password" />
+                  <input type="password" name="password" class="form-control" placeholder="أدخل كلمة المرور" autocomplete="new-password" />
                 </div>
                 <button type="submit" class="btn btn-primary btn-block">دخول إلى البوابة</button>
               </form>
