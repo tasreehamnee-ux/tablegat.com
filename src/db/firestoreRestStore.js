@@ -231,7 +231,14 @@ class FirestoreRestStore {
       await this.setDoc('settings', 'portal_config', DEFAULT_SETTINGS);
       return { ...DEFAULT_SETTINGS };
     }
-    return { ...DEFAULT_SETTINGS, ...doc };
+    const merged = { ...DEFAULT_SETTINGS, ...doc };
+    if (merged.site_name === 'بوابة التبليغات والكتب الرسمية') {
+      merged.site_name = 'بوابة التبليغات';
+    }
+    if (merged.smtp_from_name === 'بوابة التبليغات والكتب الرسمية') {
+      merged.smtp_from_name = 'بوابة التبليغات';
+    }
+    return merged;
   }
 
   async updateSettings(patch) {

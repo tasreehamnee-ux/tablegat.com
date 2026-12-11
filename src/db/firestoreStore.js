@@ -9,7 +9,7 @@ function nowIso() {
 }
 
 const DEFAULT_SETTINGS = {
-  site_name: 'بوابة التبليغات والكتب الرسمية',
+  site_name: 'بوابة التبليغات',
   site_subtitle: '',
   allow_self_registration: true,
   site_url: process.env.SITE_URL || `http://localhost:${process.env.PORT || 3000}`,
@@ -22,7 +22,7 @@ const DEFAULT_SETTINGS = {
   smtp_secure: String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true',
   smtp_user: process.env.SMTP_USER || '',
   smtp_pass: process.env.SMTP_PASS || '',
-  smtp_from_name: process.env.SMTP_FROM_NAME || 'بوابة التبليغات والكتب الرسمية',
+  smtp_from_name: process.env.SMTP_FROM_NAME || 'بوابة التبليغات',
   smtp_from_email: process.env.SMTP_FROM_EMAIL || ''
 };
 

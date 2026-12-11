@@ -3,7 +3,7 @@
 
   const state = {
     config: {
-      site_name: 'بوابة التبليغات والكتب الرسمية',
+      site_name: 'بوابة التبليغات',
       site_subtitle: '',
       allow_self_registration: true
     },
@@ -569,7 +569,7 @@
   async function loadPublicConfig() {
     const cfg = await api('/api/public/config');
     state.config = cfg;
-    document.title = cfg.site_name || 'بوابة التبليغات والكتب الرسمية';
+    document.title = cfg.site_name || 'بوابة التبليغات';
   }
 
   async function loadCurrentUser() {
