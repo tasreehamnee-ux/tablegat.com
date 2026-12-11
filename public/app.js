@@ -13,7 +13,7 @@
     pendingSubmission: null,
     mobileChatOpen: false,
     // Subscriber Messenger state
-    subChannel: 'messages', // direct private chat with Admin only
+    subChannel: 'announcements', // 'announcements' | 'messages'
     announcements: [],
     notifications: [],
     unreadNotifCount: 0,
@@ -78,7 +78,8 @@
         const pending = state.adminUsers.filter((u) => u.status === 'pending').length;
         total = pending + (state.adminTotalUnreadMsgs || 0);
       } else if (state.user.status === 'approved') {
-        total = state.subUnreadMsgCount || 0;
+        const unreadAnns = state.announcements.filter((a) => !a.is_read).length;
+        total = unreadAnns + (state.subUnreadMsgCount || 0);
       }
       if (total > 0) {
         navigator.setAppBadge(total).catch(() => {});
@@ -680,9 +681,11 @@
       startSSE();
       syncPushIfAlreadyGranted();
     } else if (state.user.status === 'approved') {
-      state.subChannel = 'messages';
-      state.mobileChatOpen = true;
-      await loadSubscriberMessages(true);
+      await Promise.all([
+        loadSubscriberAnnouncements(),
+        loadSubscriberNotifications(),
+        loadSubscriberMessages(state.subChannel === 'messages')
+      ]);
       startSSE();
       syncPushIfAlreadyGranted();
     }
@@ -907,6 +910,8 @@
   // 3. SUBSCRIBER MESSENGER VIEW (FULL-SCREEN 100vh MESSENGER EXPERIENCE)
   // =========================================================================
   function renderSubscriberMessengerView() {
+    const unreadAnns = state.announcements.filter((a) => !a.is_read).length;
+    const latestAnn = state.announcements[0] || null;
     const latestMsg = state.subMessages.length ? state.subMessages[state.subMessages.length - 1] : null;
     const canAskNotif = !pushSubscribedOnDevice;
 
@@ -917,7 +922,7 @@
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
               <div class="sidebar-brand-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
               <div style="min-width:0;">
-                <h1 class="msg-sidebar-title">المحادثة</h1>
+                <h1 class="msg-sidebar-title">المحادثات</h1>
                 <div class="msg-sidebar-sub">${esc(state.config.site_name)}</div>
               </div>
             </div>
@@ -925,7 +930,7 @@
           </div>
 
           <div class="msg-privacy-strip">
-            خصوصية تامة: محادثتك خاصة بينك وبين الإدارة فقط ولا يطلع عليها أي عضو آخر.
+            خصوصية تامة: محادثاتك وتبليغاتك خاصة ولا يعلم بوجودك أي عضو آخر.
           </div>
 
           ${!pushSubscribedOnDevice ? `
@@ -941,10 +946,26 @@
           `}
 
           <div class="msg-chat-list">
-            <div class="msg-section-label">المراسلة الخاصة مع الإدارة</div>
+            <div class="msg-section-label">قنواتك الخاصة مع الإدارة</div>
 
-            <button type="button" class="msg-chat-item active" data-sub-channel="messages">
+            <button type="button" class="msg-chat-item ${state.subChannel === 'announcements' ? 'active' : ''}" data-sub-channel="announcements">
               <div class="avatar avatar-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
+              <div class="msg-chat-item-body">
+                <div class="msg-chat-item-top">
+                  <span class="msg-chat-item-name">التبليغات والكتب الرسمية</span>
+                  <span class="msg-chat-item-time">${latestAnn ? formatShortTime(latestAnn.created_at) : ''}</span>
+                </div>
+                <div class="msg-chat-item-top" style="margin-top:2px;">
+                  <span class="msg-chat-item-preview ${unreadAnns > 0 ? 'unread' : ''}">
+                    ${latestAnn ? esc(latestAnn.title) : 'لا توجد تبليغات رسمية بعد'}
+                  </span>
+                  ${unreadAnns > 0 ? `<span class="unread-pill">${unreadAnns}</span>` : ''}
+                </div>
+              </div>
+            </button>
+
+            <button type="button" class="msg-chat-item ${state.subChannel === 'messages' ? 'active' : ''}" data-sub-channel="messages">
+              <div class="avatar">إ</div>
               <div class="msg-chat-item-body">
                 <div class="msg-chat-item-top">
                   <span class="msg-chat-item-name">الإدارة — المراسلة الخاصة</span>
@@ -978,7 +999,7 @@
         </aside>
 
         <main class="msg-stage">
-          ${renderSubscriberPrivateChatStage()}
+          ${state.subChannel === 'messages' ? renderSubscriberPrivateChatStage() : renderSubscriberAnnouncementsChannel()}
         </main>
       </div>
     `;
@@ -1034,7 +1055,7 @@
         ${filtered.length === 0 ? `
           <div class="empty-state" style="margin:auto;">
             <h3 style="margin:0 0 6px;">لا توجد تبليغات مطابقة حالياً</h3>
-            <p style="margin:0;font-size:13.5px;">عند نشر أي تبليغ أو كتاب رسمي جديد سيظهر هنا فوراً ويصلك إشعار على بريدك الإلكتروني.</p>
+            <p style="margin:0;font-size:13.5px;">عند نشر أي تبليغ أو كتاب رسمي جديد سيظهر هنا فوراً.</p>
           </div>
         ` : filtered.map(renderOfficialBulletinBubble).join('')}
       </div>
