@@ -1,11 +1,12 @@
-const CACHE_NAME = 'tablegat-pwa-v18';
+const CACHE_NAME = 'tablegat-pwa-v19';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/styles.css',
-  '/app.js',
-  '/manifest.json?v=2',
-  '/icons/logo.png',
+  '/styles.css?v=3',
+  '/app.js?v=3',
+  '/manifest.json?v=3',
+  '/favicon.ico?v=3',
+  '/icons/moys-logo.png',
   '/icons/moys-icon-180.png',
   '/icons/moys-icon-192.png',
   '/icons/moys-icon-512.png',

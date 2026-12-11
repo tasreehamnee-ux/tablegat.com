@@ -219,7 +219,10 @@
 
   function registerServiceWorker() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
+      navigator.serviceWorker
+        .register('/sw.js', { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {});
     }
   }
 
@@ -726,7 +729,7 @@
       <div class="auth-wrapper">
         <div class="auth-card">
           <div class="auth-hero">
-            <div class="auth-logo-mark"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+            <div class="auth-logo-mark"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
             <h1>${esc(state.config.site_name)}</h1>
           </div>
 
@@ -868,7 +871,7 @@
       <div class="auth-wrapper">
         <div class="auth-card pending-card">
           <div class="auth-hero">
-            <div class="auth-logo-mark"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+            <div class="auth-logo-mark"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
             <h1>طلبك قيد المراجعة</h1>
             <p>${esc(state.config.site_name)}</p>
           </div>
@@ -917,7 +920,7 @@
         <aside class="msg-sidebar">
           <div class="msg-sidebar-header">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-              <div class="sidebar-brand-logo"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+              <div class="sidebar-brand-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
               <div style="min-width:0;">
                 <h1 class="msg-sidebar-title">المحادثات</h1>
                 <div class="msg-sidebar-sub">${esc(state.config.site_name)}</div>
@@ -946,7 +949,7 @@
             <div class="msg-section-label">قنواتك الخاصة مع الإدارة</div>
 
             <button type="button" class="msg-chat-item ${state.subChannel === 'announcements' ? 'active' : ''}" data-sub-channel="announcements">
-              <div class="avatar avatar-logo"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+              <div class="avatar avatar-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
               <div class="msg-chat-item-body">
                 <div class="msg-chat-item-top">
                   <span class="msg-chat-item-name">التبليغات والكتب الرسمية</span>
@@ -1026,7 +1029,7 @@
       <div class="msg-stage-header">
         <div class="msg-stage-peer">
           <button type="button" class="btn btn-soft btn-sm msg-mobile-back" id="btn-mobile-back">رجوع</button>
-          <div class="avatar avatar-logo sm"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+          <div class="avatar avatar-logo sm"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
           <div>
             <h2 class="msg-stage-name">التبليغات والكتب الرسمية</h2>
             <div class="msg-stage-sub">قناة رسمية خاصة بحسابك — الاطلاع وتنزيل الكتب الرسمية</div>
@@ -1372,7 +1375,7 @@
     return `
       <div class="messenger-app ${isChats && state.mobileChatOpen ? 'mobile-chat-open' : ''}">
         <nav class="msg-rail" aria-label="القائمة الرئيسية">
-          <div class="rail-brand"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+          <div class="rail-brand"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
 
           <button type="button" class="rail-btn ${state.adminSection === 'chats' ? 'active' : ''}" data-admin-section="chats">
             <span>المحادثات</span>
@@ -1453,7 +1456,7 @@
       <aside class="msg-sidebar">
         <div class="msg-sidebar-header">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <div class="sidebar-brand-logo"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+            <div class="sidebar-brand-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
             <div style="min-width:0;">
               <h1 class="msg-sidebar-title">المحادثات</h1>
               <div class="msg-sidebar-sub">لوحة الأدمن — ${esc(state.config.site_name)}</div>

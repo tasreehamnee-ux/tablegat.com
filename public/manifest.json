@@ -1,7 +1,8 @@
 {
+  "id": "/?app=moys-tablegat",
   "name": "بوابة التبليغات والكتب الرسمية",
   "short_name": "التبليغات",
-  "description": "منصة رسمية آمنة للتبليغات والكتب الرسمية والمراسلة الخاصة المستقلة",
+  "description": "وزارة الشباب والرياضة — منصة رسمية آمنة للتبليغات والكتب الرسمية والمراسلة الخاصة المستقلة",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -11,6 +12,12 @@
   "theme_color": "#0b5726",
   "background_color": "#f4f7f5",
   "icons": [
+    {
+      "src": "/icons/moys-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/icons/moys-icon-192.png",
       "sizes": "192x192",

@@ -87,7 +87,17 @@ function createApp() {
 
   // Static frontend ONLY (uploads are NEVER exposed publicly!)
   const publicDir = path.resolve(__dirname, '..', 'public');
-  app.use(express.static(publicDir));
+  app.use(
+    express.static(publicDir, {
+      setHeaders: (res, filePath) => {
+        if (/\.(html|json)$/i.test(filePath) || /sw\.js$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else if (/\.(ico|png|jpg|jpeg|svg|css|js)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        }
+      }
+    })
+  );
 
   // Dedicated Developer Control Panel page (completely hidden from regular portal UI)
   app.get(['/dev', '/dev/*'], (req, res) => {

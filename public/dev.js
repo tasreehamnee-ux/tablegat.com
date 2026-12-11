@@ -176,7 +176,7 @@
       <div class="auth-wrapper">
         <div class="auth-card">
           <div class="auth-hero">
-            <div class="auth-logo-mark"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+            <div class="auth-logo-mark"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
             <h1>لوحة تحكم المبرمج</h1>
             <p>بوابة إدارية وتقنية مستقلة عن حساب الأدمن والمشتركين</p>
             <div class="privacy-pill-auth">وصول محمي ومستقل للمبرمج فقط</div>
@@ -234,7 +234,7 @@
     return `
       <div class="messenger-app">
         <nav class="msg-rail" aria-label="قائمة المبرمج">
-          <div class="rail-brand"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+          <div class="rail-brand"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
 
           <button type="button" class="rail-btn ${state.tab === 'overview' ? 'active' : ''}" data-dev-tab="overview">
             <span>المعلومات</span>
@@ -272,7 +272,7 @@
           <div class="admin-workspace-inner">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;">
               <div style="display:flex;align-items:center;gap:12px;">
-                <div class="sidebar-brand-logo"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
+                <div class="sidebar-brand-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
                 <div>
                   <h1 style="margin:0;font-size:20px;color:var(--navy-900);">لوحة تحكم المبرمج المستقلة</h1>
                   <div style="font-size:12.5px;color:var(--slate-500);">${esc(d.system?.site_name || 'بوابة التبليغات والكتب الرسمية')} — ${esc(state.developer?.email || '')}</div>
