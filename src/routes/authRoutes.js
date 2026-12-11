@@ -1,10 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const multer = require('multer');
 const rateLimit = require('express-rate-limit');
 const { getStore } = require('../db');
-const { saveAttachmentFile } = require('../storage');
-const { sendRegistrationReceivedEmail } = require('../mailer');
 const { sendPushToUser } = require('../push');
 const {
   setSessionCookie,
@@ -14,21 +11,6 @@ const {
 } = require('../auth');
 
 const router = express.Router();
-
-const idUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { files: 1, fileSize: 10 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => {
-    const mime = String(file.mimetype || '').toLowerCase();
-    const ok = mime.startsWith('image/') || mime === 'application/pdf' || /\.(png|jpg|jpeg|webp|pdf)$/i.test(file.originalname || '');
-    if (!ok) {
-      return cb(new Error('يرجى رفع صورة (JPG/PNG) أو ملف PDF للهوية الوزارية أو البطاقة الموحدة فقط.'));
-    }
-    cb(null, true);
-  }
-});
-
-const VALID_ID_TYPES = ['الهوية الوزارية', 'البطاقة الموحدة'];
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -55,7 +37,25 @@ router.get('/public/config', async (req, res, next) => {
   }
 });
 
-router.post('/auth/register', authLimiter, idUpload.single('id_document'), async (req, res, next) => {
+function normalizeIdNumber(val) {
+  return String(val || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function normalizeArabicText(val) {
+  return String(val || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .toLowerCase();
+}
+
+router.post('/auth/register', authLimiter, async (req, res, next) => {
   try {
     const store = getStore();
     const settings = await store.getSettings();
@@ -66,81 +66,54 @@ router.post('/auth/register', authLimiter, idUpload.single('id_document'), async
     }
 
     const full_name = String(req.body.full_name || '').trim().replace(/\s+/g, ' ');
-    const department = String(req.body.department ?? req.body.department_note ?? '').trim();
-    const id_type = String(req.body.id_type || '').trim();
-    const id_number = String(req.body.id_number || '').trim();
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const phone = String(req.body.phone || '').trim();
-    const password = String(req.body.password || '');
+    const department = String(req.body.department ?? req.body.workplace ?? req.body.department_note ?? '').trim();
+    const id_number = normalizeIdNumber(req.body.id_number);
 
-    const nameParts = full_name.split(' ').filter(Boolean);
-    if (nameParts.length < 4) {
-      return res.status(400).json({ error: 'يرجى إدخال الاسم الرباعي واللقب كاملاً (أربع مقاطع على الأقل).' });
+    if (full_name.length < 3) {
+      return res.status(400).json({ error: 'يرجى إدخال اسم الموظف بشكل صحيح.' });
     }
     if (department.length < 2) {
-      return res.status(400).json({ error: 'يرجى إدخال اسم القسم.' });
-    }
-    if (!VALID_ID_TYPES.includes(id_type)) {
-      return res.status(400).json({ error: 'يرجى اختيار نوع الهوية (الهوية الوزارية أو البطاقة الموحدة).' });
-    }
-    if (id_number.length < 3) {
-      return res.status(400).json({ error: 'يرجى إدخال رقم الهوية الوزارية أو البطاقة الموحدة بشكل صحيح.' });
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
-    }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' });
+      return res.status(400).json({ error: 'يرجى إدخال مكان العمل.' });
     }
 
-    const existing = await store.getUserByEmail(email);
-    if (existing) {
-      return res.status(409).json({ error: 'هذا البريد الإلكتروني مسجّل مسبقاً.' });
+    if (id_number) {
+      const existingById = await store.getUserByIdNumber(id_number);
+      if (existingById) {
+        return res.status(409).json({ error: 'رقم الهوية الوزارية مسجّل مسبقاً في البوابة.' });
+      }
+    } else {
+      const sameNameUsers = await store.findUsersByName(full_name);
+      const dupSameDept = sameNameUsers.find(
+        (u) => u.role === 'subscriber' && normalizeArabicText(u.department || u.department_note) === normalizeArabicText(department)
+      );
+      if (dupSameDept) {
+        return res.status(409).json({ error: 'يوجد طلب أو حساب مسجّل مسبقاً بنفس اسم الموظف ومكان العمل.' });
+      }
     }
 
-    if (!req.file) {
-      return res.status(400).json({ error: 'يرجى إرفاق صورة الهوية الوزارية أو البطاقة الموحدة لإتمام طلب الانضمام.' });
-    }
-
-    const id_document = await saveAttachmentFile(req.file);
-
-    const password_hash = await bcrypt.hash(password, 10);
     const user = await store.createUser({
       full_name,
-      email,
-      phone,
+      email: '',
+      phone: '',
       department,
       department_note: department,
-      id_type,
+      id_type: id_number ? 'الهوية الوزارية' : '',
       id_number,
-      id_document,
-      password_hash,
+      id_document: null,
+      password_hash: '',
       role: 'subscriber',
       status: 'pending',
       group_ids: []
     });
 
-    const session = await store.createSession(user.id);
-    setSessionCookie(res, session.token);
-
-    // Log & send confirmation email to newly registered subscriber
-    const regNotif = await store.createNotification({
-      user_id: user.id,
-      announcement_id: null,
-      title: 'تم استلام طلب انضمامك',
-      message: 'طلبك قيد المراجعة لدى الإدارة وسيصلك إشعار فور التفعيل.',
-      email_status: 'pending',
-      recipient_email: user.email,
-      recipient_name: user.full_name
-    });
-    await sendRegistrationReceivedEmail(user, regNotif.id).catch(() => {});
-
     // Notify Admin(s) via Mobile Web Push about new join request
     const allUsers = await store.listUsers();
     for (const adm of allUsers.filter((x) => x.role === 'admin')) {
       await sendPushToUser(adm.id, {
-        title: 'طلب انضمام عضو جديد',
-        body: `${user.full_name} — ${user.department || user.email}`,
+        title: 'طلب انضمام موظف جديد',
+        body: user.id_number
+          ? `${user.full_name} — ${user.department} (هوية: ${user.id_number})`
+          : `${user.full_name} — ${user.department}`,
         url: '/',
         tag: `join-${user.id}`,
         role: 'admin'
@@ -148,7 +121,8 @@ router.post('/auth/register', authLimiter, idUpload.single('id_document'), async
     }
 
     res.status(201).json({
-      message: 'تم إرسال طلب الانضمام بنجاح. حسابك الآن بانتظار مراجعة وموافقة الأدمن.',
+      pending: true,
+      message: 'تم إرسال طلب الانضمام بنجاح. يمكنك الدخول فور موافقة الأدمن.',
       user: sanitizeUserForSelf(user)
     });
   } catch (err) {
@@ -158,16 +132,59 @@ router.post('/auth/register', authLimiter, idUpload.single('id_document'), async
 
 router.post('/auth/login', authLimiter, async (req, res, next) => {
   try {
+    const store = getStore();
+    const rawIdentifier = String(req.body.identifier ?? req.body.id_number ?? '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
 
-    if (!email || !password) {
-      return res.status(400).json({ error: 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' });
+    // Mode 1: Employee login using Name or Ministerial ID number (after Admin approval)
+    if (rawIdentifier && !email && !password) {
+      const normId = normalizeIdNumber(rawIdentifier);
+      let user = normId ? await store.getUserByIdNumber(normId) : null;
+      if (user && user.role !== 'subscriber') user = null;
+
+      if (!user) {
+        const matches = (await store.findUsersByName(rawIdentifier)).filter((u) => u.role === 'subscriber');
+        if (matches.length === 1) {
+          user = matches[0];
+        } else if (matches.length > 1) {
+          return res.status(409).json({
+            error: 'يوجد أكثر من موظف بنفس الاسم. يرجى الدخول برقم الهوية الوزارية أو التواصل مع الأدمن.'
+          });
+        }
+      }
+
+      if (!user) {
+        return res.status(401).json({ error: 'اسم الموظف أو رقم الهوية الوزارية غير مسجّل في البوابة.' });
+      }
+      if (user.status === 'pending') {
+        return res.status(403).json({
+          code: 'ACCOUNT_PENDING',
+          error: 'طلب انضمامك ما زال قيد المراجعة بانتظار موافقة الأدمن. سيتم السماح بالدخول فور الموافقة.'
+        });
+      }
+      if (user.status === 'suspended') {
+        return res.status(403).json({
+          error: 'تم تعليق هذا الحساب من قبل الإدارة. يرجى التواصل مع الأدمن.'
+        });
+      }
+
+      await store.updateUser(user.id, { last_login_at: new Date().toISOString() });
+      const session = await store.createSession(user.id);
+      setSessionCookie(res, session.token);
+
+      return res.json({
+        user: sanitizeUserForSelf(user)
+      });
     }
 
-    const store = getStore();
+    // Mode 2: Admin (or legacy account) login using email & password
+    if (!email || !password) {
+      return res.status(400).json({ error: 'يرجى إدخال اسم الموظف أو رقم الهوية الوزارية، أو البريد الإلكتروني وكلمة المرور للإدارة.' });
+    }
+
     const user = await store.getUserByEmail(email);
-    if (!user) {
+    if (!user || !user.password_hash) {
       return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' });
     }
 
@@ -179,6 +196,13 @@ router.post('/auth/login', authLimiter, async (req, res, next) => {
     if (user.status === 'suspended') {
       return res.status(403).json({
         error: 'تم تعليق هذا الحساب من قبل الإدارة. يرجى التواصل مع الأدمن.'
+      });
+    }
+
+    if (user.role === 'subscriber' && user.status === 'pending') {
+      return res.status(403).json({
+        code: 'ACCOUNT_PENDING',
+        error: 'طلب انضمامك ما زال قيد المراجعة بانتظار موافقة الأدمن.'
       });
     }
 
@@ -220,6 +244,9 @@ router.post('/auth/change-password', requireAuth, async (req, res, next) => {
     const new_password = String(req.body.new_password || '');
     const new_email = req.body.new_email !== undefined ? String(req.body.new_email).trim().toLowerCase() : null;
 
+    if (!req.user.password_hash) {
+      return res.status(400).json({ error: 'هذا الحساب يدخل برقم الهوية الوزارية ولا يستخدم كلمة مرور.' });
+    }
     const valid = await bcrypt.compare(current_password, req.user.password_hash);
     if (!valid) {
       return res.status(400).json({ error: 'كلمة المرور الحالية غير صحيحة.' });

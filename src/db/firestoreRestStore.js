@@ -5,6 +5,24 @@ function genId() {
   return crypto.randomUUID();
 }
 
+function normalizeIdNumber(val) {
+  return String(val || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function normalizeArabicName(val) {
+  return String(val || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .toLowerCase();
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -232,11 +250,11 @@ class FirestoreRestStore {
       return { ...DEFAULT_SETTINGS };
     }
     const merged = { ...DEFAULT_SETTINGS, ...doc };
-    if (merged.site_name === 'بوابة التبليغات والكتب الرسمية') {
-      merged.site_name = 'بوابة التبليغات';
+    if (merged.site_name === 'بوابة التبليغات') {
+      merged.site_name = 'بوابة التبليغات والكتب الرسمية';
     }
-    if (merged.smtp_from_name === 'بوابة التبليغات والكتب الرسمية') {
-      merged.smtp_from_name = 'بوابة التبليغات';
+    if (merged.smtp_from_name === 'بوابة التبليغات') {
+      merged.smtp_from_name = 'بوابة التبليغات والكتب الرسمية';
     }
     return merged;
   }
@@ -259,6 +277,20 @@ class FirestoreRestStore {
     if (!normalized) return null;
     const users = await this.listCollection('users');
     return users.find((u) => u.email === normalized) || null;
+  }
+
+  async getUserByIdNumber(idNumber) {
+    const normalized = normalizeIdNumber(idNumber);
+    if (!normalized) return null;
+    const users = await this.listCollection('users');
+    return users.find((u) => normalizeIdNumber(u.id_number) === normalized) || null;
+  }
+
+  async findUsersByName(fullName) {
+    const normalized = normalizeArabicName(fullName);
+    if (!normalized) return [];
+    const users = await this.listCollection('users');
+    return users.filter((u) => normalizeArabicName(u.full_name) === normalized);
   }
 
   async listUsers() {

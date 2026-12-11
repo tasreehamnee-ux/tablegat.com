@@ -194,6 +194,7 @@
               <button type="submit" class="btn btn-primary btn-block">دخول إلى لوحة المبرمج</button>
             </form>
           </div>
+          <div class="credit-footer">إعداد وتصميم: <strong>م.م رنا علي ذويب</strong></div>
         </div>
       </div>
     `;
@@ -291,6 +292,7 @@
             ` : ''}
 
             ${renderActiveTab(d)}
+            <div class="workspace-credit">إعداد وتصميم: <strong>م.م رنا علي ذويب</strong></div>
           </div>
         </main>
       </div>

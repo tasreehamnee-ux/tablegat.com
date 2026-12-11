@@ -3,12 +3,14 @@
 
   const state = {
     config: {
-      site_name: 'بوابة التبليغات',
+      site_name: 'بوابة التبليغات والكتب الرسمية',
       site_subtitle: '',
       allow_self_registration: true
     },
     user: null,
     authTab: 'login',
+    loginMode: 'employee', // 'employee' | 'admin'
+    pendingSubmission: null,
     mobileChatOpen: false,
     // Subscriber Messenger state
     subChannel: 'announcements', // 'announcements' | 'messages'
@@ -569,7 +571,7 @@
   async function loadPublicConfig() {
     const cfg = await api('/api/public/config');
     state.config = cfg;
-    document.title = cfg.site_name || 'بوابة التبليغات';
+    document.title = cfg.site_name || 'بوابة التبليغات والكتب الرسمية';
   }
 
   async function loadCurrentUser() {
@@ -719,6 +721,7 @@
   function renderAuthView() {
     const canReg = state.config.allow_self_registration;
     const tab = canReg ? state.authTab : 'login';
+    const isAdminLogin = state.loginMode === 'admin';
 
     return `
       <div class="auth-wrapper">
@@ -735,62 +738,63 @@
           </div>` : ''}
 
           <div class="auth-body">
-            ${tab === 'login' ? `
-              <form id="login-form" autocomplete="off">
-                <div class="form-group">
-                  <label class="form-label">البريد الإلكتروني</label>
-                  <input type="email" name="email" class="form-control" required placeholder="أدخل البريد الإلكتروني" autocomplete="off" />
+            ${state.pendingSubmission && tab === 'register' ? `
+              <div class="pending-confirm-box">
+                <h3>تم إرسال طلب الانضمام بنجاح</h3>
+                <p>
+                  تم استلام طلب الموظف <strong>${esc(state.pendingSubmission.full_name)}</strong>
+                  (${esc(state.pendingSubmission.department)})${state.pendingSubmission.id_number ? ` برقم الهوية الوزارية <strong>${esc(state.pendingSubmission.id_number)}</strong>` : ''}.
+                </p>
+                <p class="form-hint" style="margin-bottom:16px;">
+                  الطلب الآن قيد المراجعة لدى الإدارة، وبعد موافقة الأدمن يمكنك الدخول مباشرة باسم الموظف أو برقم الهوية الوزارية.
+                </p>
+                <button type="button" class="btn btn-primary btn-block" id="btn-back-to-login">العودة إلى تسجيل الدخول</button>
+              </div>
+            ` : tab === 'login' ? `
+              ${!isAdminLogin ? `
+                <form id="login-form" autocomplete="off">
+                  <div class="form-group">
+                    <label class="form-label">اسم الموظف أو رقم الهوية الوزارية</label>
+                    <input type="text" name="identifier" class="form-control" required placeholder="أدخل اسم الموظف أو رقم الهوية الوزارية" autocomplete="off" />
+                    <div class="form-hint">دخول الموظف بالاسم الكامل أو برقم الهوية الوزارية بعد موافقة الأدمن على طلب الانضمام.</div>
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block">دخول إلى البوابة</button>
+                </form>
+                <div class="login-mode-switch">
+                  <button type="button" class="btn-link" data-login-mode="admin">دخول الإدارة (البريد الإلكتروني وكلمة المرور)</button>
                 </div>
-                <div class="form-group">
-                  <label class="form-label">كلمة المرور</label>
-                  <input type="password" name="password" class="form-control" required placeholder="أدخل كلمة المرور" autocomplete="new-password" />
+              ` : `
+                <form id="login-form" autocomplete="off">
+                  <div class="form-group">
+                    <label class="form-label">البريد الإلكتروني للإدارة</label>
+                    <input type="email" name="email" class="form-control" required placeholder="أدخل البريد الإلكتروني" autocomplete="off" />
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">كلمة المرور</label>
+                    <input type="password" name="password" class="form-control" required placeholder="أدخل كلمة المرور" autocomplete="new-password" />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-block">دخول الإدارة</button>
+                </form>
+                <div class="login-mode-switch">
+                  <button type="button" class="btn-link" data-login-mode="employee">العودة إلى دخول الموظف</button>
                 </div>
-                <button type="submit" class="btn btn-primary btn-block">دخول إلى البوابة</button>
-              </form>
+              `}
             ` : `
               <form id="register-form" autocomplete="off">
                 <div class="form-group">
-                  <label class="form-label">الاسم الرباعي واللقب *</label>
-                  <input type="text" name="full_name" class="form-control" required placeholder="مثال: أحمد محمد علي حسين التميمي" />
+                  <label class="form-label">اسم الموظف *</label>
+                  <input type="text" name="full_name" class="form-control" required placeholder="أدخل اسم الموظف الكامل" />
                 </div>
                 <div class="form-group">
-                  <label class="form-label">القسم *</label>
-                  <input type="text" name="department" class="form-control" required placeholder="مثال: القسم الإداري / القسم القانوني" />
-                </div>
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label class="form-label">نوع الهوية *</label>
-                    <select name="id_type" class="form-control" required>
-                      <option value="الهوية الوزارية">الهوية الوزارية</option>
-                      <option value="البطاقة الموحدة">البطاقة الموحدة</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">رقم الهوية / البطاقة *</label>
-                    <input type="text" name="id_number" class="form-control" required placeholder="أدخل الرقم" />
-                  </div>
+                  <label class="form-label">مكان العمل *</label>
+                  <input type="text" name="department" class="form-control" required placeholder="مثال: الدائرة / القسم / الشعبة" />
                 </div>
                 <div class="form-group">
-                  <label class="form-label">إرفاق صورة الهوية الوزارية أو البطاقة الموحدة * (إلزامي — صورة أو PDF)</label>
-                  <input type="file" name="id_document" class="form-control" accept="image/*,.pdf" required />
-                  <div class="form-hint">تُعرض للأدمن فقط لغرض التحقق والموافقة على الطلب.</div>
-                </div>
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label class="form-label">البريد الإلكتروني *</label>
-                    <input type="email" name="email" class="form-control" required placeholder="name@example.com" autocomplete="off" />
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">رقم الهاتف (اختياري)</label>
-                    <input type="text" name="phone" class="form-control" placeholder="07xxxxxxxxx" />
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label class="form-label">كلمة المرور * (6 أحرف على الأقل)</label>
-                  <input type="password" name="password" class="form-control" required minlength="6" placeholder="أدخل كلمة المرور" autocomplete="new-password" />
+                  <label class="form-label">رقم الهوية الوزارية (اختياري)</label>
+                  <input type="text" name="id_number" class="form-control" placeholder="أدخل رقم الهوية الوزارية إن وجد" inputmode="numeric" />
                 </div>
                 <p class="form-hint" style="margin-bottom:14px;">
-                  بعد التسجيل سيظهر طلبك لدى الأدمن فقط للموافقة عليه، ولن يتمكن أي مشترك آخر من رؤية بياناتك نهائياً.
+                  بعد إرسال الطلب سيظهر لدى الأدمن للموافقة عليه، وبعد الموافقة يمكنك الدخول مباشرة باسم الموظف أو رقم الهوية الوزارية.
                 </p>
                 <button type="submit" class="btn btn-emerald btn-block">إرسال طلب الانضمام</button>
               </form>
@@ -801,6 +805,7 @@
               </div>
             ` : ''}
           </div>
+          <div class="credit-footer">إعداد وتصميم: <strong>م.م رنا علي ذويب</strong></div>
         </div>
       </div>
     `;
@@ -810,8 +815,23 @@
     appEl.querySelectorAll('[data-auth-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         state.authTab = btn.getAttribute('data-auth-tab');
+        if (state.authTab === 'login') state.pendingSubmission = null;
         render();
       });
+    });
+
+    appEl.querySelectorAll('[data-login-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.loginMode = btn.getAttribute('data-login-mode');
+        render();
+      });
+    });
+
+    document.getElementById('btn-back-to-login')?.addEventListener('click', () => {
+      state.pendingSubmission = null;
+      state.authTab = 'login';
+      state.loginMode = 'employee';
+      render();
     });
 
     const loginForm = document.getElementById('login-form');
@@ -822,9 +842,12 @@
         btn.disabled = true;
         try {
           const fd = new FormData(loginForm);
+          const payload = state.loginMode === 'admin'
+            ? { email: fd.get('email'), password: fd.get('password') }
+            : { identifier: fd.get('identifier') };
           const res = await api('/api/auth/login', {
             method: 'POST',
-            body: { email: fd.get('email'), password: fd.get('password') }
+            body: payload
           });
           state.user = res.user;
           await hydrateForRole();
@@ -846,8 +869,15 @@
         btn.disabled = true;
         try {
           const fd = new FormData(regForm);
-          const res = await api('/api/auth/register', { method: 'POST', body: fd });
-          state.user = res.user;
+          const res = await api('/api/auth/register', {
+            method: 'POST',
+            body: {
+              full_name: fd.get('full_name'),
+              department: fd.get('department'),
+              id_number: fd.get('id_number')
+            }
+          });
+          state.pendingSubmission = res.user;
           showToast(res.message, 'success');
           render();
         } catch (err) {
@@ -874,14 +904,15 @@
           <div class="auth-body">
             <h2 style="margin:0 0 10px;font-size:18px;">مرحباً ${esc(state.user.full_name)}</h2>
             <p style="color:var(--slate-500);margin:0 0 18px;font-size:14px;">
-              تم استلام طلب انضمامك بالبريد الإلكتروني <strong>${esc(state.user.email)}</strong> وهو الآن بانتظار موافقة الإدارة.
-              فور الموافقة سيصلك إشعار بريدي وتتمكن من فتح التبليغات والكتب الرسمية والمراسلة الخاصة.
+              تم استلام طلب انضمامك ${state.user.id_number ? `برقم الهوية الوزارية <strong>${esc(state.user.id_number)}</strong>` : `بالبريد الإلكتروني <strong>${esc(state.user.email)}</strong>`} وهو الآن بانتظار موافقة الإدارة.
+              فور الموافقة ستتمكن من الدخول للاطلاع على التبليغات والكتب الرسمية والمراسلة الخاصة.
             </p>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
               <button type="button" class="btn btn-primary" id="btn-refresh-status">تحديث حالة الطلب</button>
               <button type="button" class="btn btn-outline" id="btn-logout">تسجيل الخروج</button>
             </div>
           </div>
+          <div class="credit-footer">إعداد وتصميم: <strong>م.م رنا علي ذويب</strong></div>
         </div>
       </div>
     `;
@@ -981,15 +1012,16 @@
           <div class="msg-sidebar-footer">
             <div style="min-width:0;flex:1;">
               <div style="font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(state.user.full_name)}</div>
-              <div style="font-size:11px;color:var(--slate-500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(state.user.email)}</div>
+              <div style="font-size:11px;color:var(--slate-500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(state.user.department || (state.user.id_number ? `هوية: ${state.user.id_number}` : state.user.email))}</div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${!isStandaloneApp() ? `<button type="button" class="btn btn-primary btn-sm" data-install-app>تثبيت التطبيق</button>` : ''}
               ${canAskNotif ? `<button type="button" class="btn btn-soft btn-sm" id="btn-enable-browser-notifs">تفعيل التنبيهات</button>` : ''}
-              <button type="button" class="btn btn-soft btn-sm" id="btn-change-pw">كلمة المرور</button>
+              ${state.user.has_password ? `<button type="button" class="btn btn-soft btn-sm" id="btn-change-pw">كلمة المرور</button>` : ''}
               <button type="button" class="btn btn-outline btn-sm" id="btn-logout">خروج</button>
             </div>
           </div>
+          <div class="sidebar-credit">إعداد وتصميم: <strong>م.م رنا علي ذويب</strong></div>
         </aside>
 
         <main class="msg-stage">
@@ -1420,6 +1452,7 @@
           <main class="admin-workspace">
             <div class="admin-workspace-inner">
               ${renderAdminWorkspaceSection()}
+              <div class="workspace-credit">إعداد وتصميم: <strong>م.م رنا علي ذويب</strong></div>
             </div>
           </main>
         `}
@@ -1518,6 +1551,7 @@
             </button>
           `).join('')}
         </div>
+        <div class="sidebar-credit">إعداد وتصميم: <strong>م.م رنا علي ذويب</strong></div>
       </aside>
 
       <main class="msg-stage">
@@ -1569,7 +1603,7 @@
               <div class="avatar sm">${esc(getInitials(selectedUser.full_name))}</div>
               <div>
                 <h2 class="msg-stage-name">${esc(selectedUser.full_name)}</h2>
-                <div class="msg-stage-sub">${esc(selectedUser.department ? `${selectedUser.department} — ` : '')}${esc(selectedUser.email)}</div>
+                <div class="msg-stage-sub">${esc([selectedUser.department, selectedUserFull?.id_number ? `هوية: ${selectedUserFull.id_number}` : '', selectedUser.email].filter(Boolean).join(' — '))}</div>
               </div>
             </div>
             <div class="msg-stage-actions">
@@ -1810,7 +1844,7 @@
                     ${approvedUsers.map((u) => `
                       <label class="picker-item">
                         <input type="checkbox" name="target_user_ids" value="${esc(u.id)}" />
-                        <span><strong>${esc(u.full_name)}</strong><br/><small style="color:var(--slate-500);">${esc(u.email)}</small></span>
+                        <span><strong>${esc(u.full_name)}</strong><br/><small style="color:var(--slate-500);">${esc([u.department, u.id_number ? `هوية: ${u.id_number}` : '', u.email].filter(Boolean).join(' — '))}</small></span>
                       </label>
                     `).join('')}
                   </div>
@@ -1872,7 +1906,7 @@
         <div class="card-body">
           <div class="filter-bar">
             <div class="search-input-wrap">
-              <input type="search" id="admin-user-search" class="form-control" value="${esc(state.userSearch)}" placeholder="ابحث بالاسم الرباعي، القسم، رقم الهوية، أو البريد..." />
+              <input type="search" id="admin-user-search" class="form-control" value="${esc(state.userSearch)}" placeholder="ابحث باسم الموظف، مكان العمل، رقم الهوية الوزارية..." />
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               ${[
@@ -1893,8 +1927,8 @@
               <table>
                 <thead>
                   <tr>
-                    <th>العضو</th>
-                    <th>القسم والهوية</th>
+                    <th>الموظف</th>
+                    <th>مكان العمل والهوية الوزارية</th>
                     <th>الكروبات الخاصة</th>
                     <th>الحالة</th>
                     <th>التاريخ</th>
@@ -1909,12 +1943,12 @@
                       <tr>
                         <td>
                           <strong>${esc(u.full_name)}</strong>
-                          <div style="font-size:12px;color:var(--slate-500);">${esc(u.email)}</div>
+                          ${u.email ? `<div style="font-size:12px;color:var(--slate-500);">${esc(u.email)}</div>` : ''}
                           ${u.phone ? `<div style="font-size:12px;color:var(--slate-500);">${esc(u.phone)}</div>` : ''}
                         </td>
                         <td style="font-size:12.5px;">
-                          ${(u.department || u.department_note) ? `<div><strong>القسم:</strong> ${esc(u.department || u.department_note)}</div>` : ''}
-                          ${(u.id_type || u.id_number) ? `<div style="margin-top:3px;"><span class="badge badge-slate">${esc(u.id_type || 'الهوية')}</span> <strong>${esc(u.id_number || '')}</strong></div>` : ''}
+                          ${(u.department || u.department_note) ? `<div><strong>مكان العمل:</strong> ${esc(u.department || u.department_note)}</div>` : ''}
+                          ${(u.id_type || u.id_number) ? `<div style="margin-top:3px;"><span class="badge badge-slate">${esc(u.id_type || 'الهوية الوزارية')}</span> <strong>${esc(u.id_number || '')}</strong></div>` : ''}
                           ${u.has_id_document ? `<div style="margin-top:5px;"><a class="btn btn-outline btn-sm" href="/api/admin/users/${esc(u.id)}/id-document" target="_blank" rel="noopener">عرض صورة الهوية</a></div>` : ''}
                         </td>
                         <td>
@@ -2640,45 +2674,22 @@
   function openAddUserModal() {
     openModal(`
       <div class="modal-header">
-        <h3>إضافة عضو جديد يدوياً</h3>
+        <h3>إضافة موظف جديد يدوياً</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="add-user-form">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">الاسم الرباعي واللقب *</label>
-            <input type="text" name="full_name" class="form-control" required />
+            <label class="form-label">اسم الموظف *</label>
+            <input type="text" name="full_name" class="form-control" required placeholder="أدخل اسم الموظف الكامل" />
           </div>
           <div class="form-group">
-            <label class="form-label">القسم *</label>
-            <input type="text" name="department" class="form-control" required />
-          </div>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">نوع الهوية</label>
-              <select name="id_type" class="form-control">
-                <option value="الهوية الوزارية">الهوية الوزارية</option>
-                <option value="البطاقة الموحدة">البطاقة الموحدة</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">رقم الهوية / البطاقة</label>
-              <input type="text" name="id_number" class="form-control" />
-            </div>
+            <label class="form-label">مكان العمل *</label>
+            <input type="text" name="department" class="form-control" required placeholder="مثال: الدائرة / القسم / الشعبة" />
           </div>
           <div class="form-group">
-            <label class="form-label">البريد الإلكتروني *</label>
-            <input type="email" name="email" class="form-control" required />
-          </div>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">رقم الهاتف (اختياري)</label>
-              <input type="text" name="phone" class="form-control" />
-            </div>
-            <div class="form-group">
-              <label class="form-label">كلمة المرور الأولية *</label>
-              <input type="text" name="password" class="form-control" required minlength="6" />
-            </div>
+            <label class="form-label">رقم الهوية الوزارية (اختياري)</label>
+            <input type="text" name="id_number" class="form-control" placeholder="أدخل رقم الهوية الوزارية إن وجد" inputmode="numeric" />
           </div>
           ${state.adminGroups.length > 0 ? `
             <div class="form-group">
@@ -2696,7 +2707,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close-modal>إلغاء</button>
-          <button type="submit" class="btn btn-emerald">حفظ وتفعيل العضو</button>
+          <button type="submit" class="btn btn-emerald">حفظ وتفعيل الموظف</button>
         </div>
       </form>
     `);
@@ -2710,11 +2721,8 @@
           body: {
             full_name: fd.get('full_name'),
             department: fd.get('department'),
-            id_type: fd.get('id_type'),
+            id_type: 'الهوية الوزارية',
             id_number: fd.get('id_number'),
-            email: fd.get('email'),
-            phone: fd.get('phone'),
-            password: fd.get('password'),
             group_ids: fd.getAll('group_ids')
           }
         });
@@ -2732,36 +2740,23 @@
     const userGroups = new Set(user.group_ids || []);
     openModal(`
       <div class="modal-header">
-        <h3>تعديل بيانات العضو</h3>
+        <h3>تعديل بيانات الموظف</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="edit-user-form">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">الاسم الرباعي واللقب</label>
+            <label class="form-label">اسم الموظف</label>
             <input type="text" name="full_name" class="form-control" value="${esc(user.full_name)}" required />
           </div>
           <div class="form-group">
-            <label class="form-label">القسم</label>
-            <input type="text" name="department" class="form-control" value="${esc(user.department || user.department_note || '')}" />
+            <label class="form-label">مكان العمل</label>
+            <input type="text" name="department" class="form-control" value="${esc(user.department || user.department_note || '')}" required />
           </div>
           <div class="form-grid-2">
             <div class="form-group">
-              <label class="form-label">نوع الهوية</label>
-              <select name="id_type" class="form-control">
-                <option value="الهوية الوزارية" ${user.id_type === 'الهوية الوزارية' ? 'selected' : ''}>الهوية الوزارية</option>
-                <option value="البطاقة الموحدة" ${user.id_type === 'البطاقة الموحدة' ? 'selected' : ''}>البطاقة الموحدة</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">رقم الهوية / البطاقة</label>
-              <input type="text" name="id_number" class="form-control" value="${esc(user.id_number || '')}" />
-            </div>
-          </div>
-          <div class="form-grid-2">
-            <div class="form-group">
-              <label class="form-label">رقم الهاتف</label>
-              <input type="text" name="phone" class="form-control" value="${esc(user.phone || '')}" />
+              <label class="form-label">رقم الهوية الوزارية (اختياري)</label>
+              <input type="text" name="id_number" class="form-control" value="${esc(user.id_number || '')}" inputmode="numeric" />
             </div>
             <div class="form-group">
               <label class="form-label">الحالة</label>
@@ -2771,10 +2766,6 @@
                 <option value="suspended" ${user.status === 'suspended' ? 'selected' : ''}>معلّق</option>
               </select>
             </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">تعيين كلمة مرور جديدة (اختياري)</label>
-            <input type="text" name="new_password" class="form-control" minlength="6" />
           </div>
           ${state.adminGroups.length > 0 ? `
             <div class="form-group">
@@ -2803,17 +2794,15 @@
       const body = {
         full_name: fd.get('full_name'),
         department: fd.get('department'),
-        id_type: fd.get('id_type'),
+        id_type: 'الهوية الوزارية',
         id_number: fd.get('id_number'),
-        phone: fd.get('phone'),
         status: fd.get('status'),
         group_ids: fd.getAll('group_ids')
       };
-      if (fd.get('new_password')) body.new_password = fd.get('new_password');
       try {
         await api(`/api/admin/users/${user.id}`, { method: 'PATCH', body });
         closeModal();
-        showToast('تم تحديث بيانات العضو بنجاح.', 'success');
+        showToast('تم تحديث بيانات الموظف بنجاح.', 'success');
         await loadAdminCoreData();
         render();
       } catch (err) {
@@ -2907,7 +2896,7 @@
                       <tr>
                         <td>
                           <strong>${esc(r.full_name)}</strong>
-                          <div style="font-size:12px;color:var(--slate-500);">${esc(r.email)}</div>
+                          ${r.email ? `<div style="font-size:12px;color:var(--slate-500);">${esc(r.email)}</div>` : ''}
                         </td>
                         <td>
                           <span class="badge ${es.cls}">${es.label}</span>

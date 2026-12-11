@@ -134,36 +134,51 @@ router.post('/users', async (req, res, next) => {
     const full_name = String(req.body.full_name || '').trim().replace(/\s+/g, ' ');
     const email = String(req.body.email || '').trim().toLowerCase();
     const phone = String(req.body.phone || '').trim();
-    const department = String(req.body.department ?? req.body.department_note ?? '').trim();
-    const id_type = String(req.body.id_type || '').trim();
-    const id_number = String(req.body.id_number || '').trim();
+    const department = String(req.body.department ?? req.body.workplace ?? req.body.department_note ?? '').trim();
+    const id_type = String(req.body.id_type || 'الهوية الوزارية').trim();
+    const id_number = String(req.body.id_number || '')
+      .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+      .replace(/\s+/g, '')
+      .trim();
     const password = String(req.body.password || '');
     const group_ids = Array.isArray(req.body.group_ids) ? req.body.group_ids.map(String) : [];
 
-    if (full_name.length < 2) {
-      return res.status(400).json({ error: 'يرجى إدخال الاسم الرباعي واللقب للمشترك.' });
+    if (full_name.length < 3) {
+      return res.status(400).json({ error: 'يرجى إدخال اسم الموظف بشكل صحيح.' });
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (department.length < 2) {
+      return res.status(400).json({ error: 'يرجى إدخال مكان العمل.' });
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
     }
-    if (password.length < 6) {
+    if (password && password.length < 6) {
       return res.status(400).json({ error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.' });
     }
 
     const store = getStore();
-    const existing = await store.getUserByEmail(email);
-    if (existing) {
-      return res.status(409).json({ error: 'يوجد حساب مسجّل بهذا البريد الإلكتروني مسبقاً.' });
+    if (id_number) {
+      const existingById = await store.getUserByIdNumber(id_number);
+      if (existingById) {
+        return res.status(409).json({ error: 'يوجد موظف مسجّل برقم الهوية الوزارية هذا مسبقاً.' });
+      }
+    }
+    if (email) {
+      const existing = await store.getUserByEmail(email);
+      if (existing) {
+        return res.status(409).json({ error: 'يوجد حساب مسجّل بهذا البريد الإلكتروني مسبقاً.' });
+      }
     }
 
-    const password_hash = await bcrypt.hash(password, 10);
+    const password_hash = password ? await bcrypt.hash(password, 10) : '';
     const created = await store.createUser({
       full_name,
       email,
       phone,
       department,
       department_note: department,
-      id_type,
+      id_type: id_number ? id_type : '',
       id_number,
       password_hash,
       role: 'subscriber',
@@ -171,24 +186,26 @@ router.post('/users', async (req, res, next) => {
       group_ids
     });
 
-    // Create welcome in-app notification + send & log approval email
+    // Create welcome in-app notification + send & log approval email (if email exists)
     const welcomeNotif = await store.createNotification({
       user_id: created.id,
       announcement_id: null,
       title: 'تم تفعيل حسابك في البوابة',
       message: 'مرحباً بك، يمكنك الآن الاطلاع على التبليغات وتنزيل الكتب الرسمية الخاصة بك.',
-      email_status: 'pending',
-      recipient_email: created.email,
+      email_status: created.email ? 'pending' : 'skipped',
+      recipient_email: created.email || '',
       recipient_name: created.full_name
     });
-    const emailRes = await sendAccountApprovedEmail(created, welcomeNotif.id).catch((e) => ({ status: 'failed', error: e.message }));
+    const emailRes = created.email
+      ? await sendAccountApprovedEmail(created, welcomeNotif.id).catch((e) => ({ status: 'failed', error: e.message }))
+      : { status: 'skipped' };
 
     res.status(201).json({
       message: emailRes.status === 'sent'
-        ? 'تمت إضافة المشترك وتفعيل حسابه وإرسال إشعار بريدي له بنجاح.'
+        ? 'تمت إضافة الموظف وتفعيل حسابه وإرسال إشعار بريدي له بنجاح.'
         : emailRes.status === 'failed'
-          ? `تمت إضافة المشترك، لكن تعذر إرسال الإشعار البريدي: ${emailRes.error}`
-          : 'تمت إضافة المشترك وتفعيل حسابه بنجاح.',
+          ? `تمت إضافة الموظف، لكن تعذر إرسال الإشعار البريدي: ${emailRes.error}`
+          : 'تمت إضافة الموظف وتفعيل حسابه بنجاح. يمكنه الآن الدخول إلى البوابة.',
       user: sanitizeUserForAdmin(created),
       email_result: emailRes
     });
@@ -218,7 +235,20 @@ router.patch('/users/:id', async (req, res, next) => {
       patch.department_note = dept;
     }
     if (req.body.id_type !== undefined) patch.id_type = String(req.body.id_type).trim();
-    if (req.body.id_number !== undefined) patch.id_number = String(req.body.id_number).trim();
+    if (req.body.id_number !== undefined) {
+      const normId = String(req.body.id_number || '')
+        .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+        .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+        .replace(/\s+/g, '')
+        .trim();
+      if (normId) {
+        const dup = await store.getUserByIdNumber(normId);
+        if (dup && dup.id !== target.id) {
+          return res.status(409).json({ error: 'رقم الهوية الوزارية مستخدم لموظف آخر.' });
+        }
+      }
+      patch.id_number = normId;
+    }
     if (Array.isArray(req.body.group_ids)) {
       patch.group_ids = req.body.group_ids.map(String);
     }

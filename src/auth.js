@@ -151,11 +151,12 @@ function sanitizeUserForSelf(user) {
   return {
     id: user.id,
     full_name: user.full_name,
-    email: user.email,
+    email: user.email || '',
     phone: user.phone || '',
     department: user.department || user.department_note || '',
     id_type: user.id_type || '',
     id_number: user.id_number || '',
+    has_password: Boolean(user.password_hash),
     role: user.role,
     status: user.status,
     created_at: user.created_at

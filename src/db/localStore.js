@@ -7,6 +7,24 @@ function genId() {
   return crypto.randomUUID();
 }
 
+function normalizeIdNumber(val) {
+  return String(val || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function normalizeArabicName(val) {
+  return String(val || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .toLowerCase();
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -64,7 +82,14 @@ class LocalStore {
   }
 
   async getSettings() {
-    return { ...DEFAULT_SETTINGS, ...this.data.settings };
+    const merged = { ...DEFAULT_SETTINGS, ...this.data.settings };
+    if (merged.site_name === 'بوابة التبليغات') {
+      merged.site_name = 'بوابة التبليغات والكتب الرسمية';
+    }
+    if (merged.smtp_from_name === 'بوابة التبليغات') {
+      merged.smtp_from_name = 'بوابة التبليغات والكتب الرسمية';
+    }
+    return merged;
   }
 
   async updateSettings(patch) {
@@ -79,8 +104,24 @@ class LocalStore {
 
   async getUserByEmail(email) {
     const normalized = String(email || '').trim().toLowerCase();
+    if (!normalized) return null;
     const found = Object.values(this.data.users).find((u) => u.email === normalized);
     return found ? { ...found } : null;
+  }
+
+  async getUserByIdNumber(idNumber) {
+    const normalized = normalizeIdNumber(idNumber);
+    if (!normalized) return null;
+    const found = Object.values(this.data.users).find((u) => normalizeIdNumber(u.id_number) === normalized);
+    return found ? { ...found } : null;
+  }
+
+  async findUsersByName(fullName) {
+    const normalized = normalizeArabicName(fullName);
+    if (!normalized) return [];
+    return Object.values(this.data.users)
+      .filter((u) => normalizeArabicName(u.full_name) === normalized)
+      .map((u) => ({ ...u }));
   }
 
   async listUsers() {

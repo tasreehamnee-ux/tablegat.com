@@ -374,7 +374,7 @@ textarea.form-control {
   height: 108px;
   border-radius: 50%;
   margin: 0 auto 14px;
-  background: #003b8e;
+  background: #ffffff;
   border: 2.5px solid rgba(255, 255, 255, 0.78);
   box-shadow: 0 6px 20px rgba(0, 20, 60, 0.32);
   display: flex;
@@ -399,7 +399,7 @@ textarea.form-control {
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
-  background: #003b8e;
+  background: #ffffff;
   border: 2px solid #bfd5f8;
   box-shadow: 0 3px 8px rgba(0, 59, 142, 0.22);
 }
@@ -407,7 +407,7 @@ textarea.form-control {
 .avatar.avatar-logo {
   padding: 0;
   overflow: hidden;
-  background: #003b8e;
+  background: #ffffff;
   border: 1px solid rgba(0, 59, 142, 0.25);
 }
 
@@ -467,6 +467,93 @@ textarea.form-control {
   text-align: center;
 }
 
+.credit-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--slate-200);
+  background: var(--slate-50, #f8fafc);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--slate-600, #475569);
+  letter-spacing: 0.1px;
+}
+
+.credit-footer strong {
+  color: var(--navy-900);
+  font-weight: 800;
+}
+
+.login-mode-switch {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  padding: 4px 6px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--msg-blue);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-link:hover {
+  color: var(--navy-900);
+}
+
+.pending-confirm-box {
+  text-align: center;
+  padding: 6px 2px;
+}
+
+.pending-confirm-box h3 {
+  margin: 0 0 10px;
+  font-size: 17px;
+  color: var(--emerald-700, #047857);
+}
+
+.pending-confirm-box p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--slate-700, #334155);
+}
+
+.workspace-credit {
+  margin-top: 28px;
+  padding: 14px 12px 4px;
+  border-top: 1px solid var(--slate-200);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--slate-500);
+}
+
+.workspace-credit strong {
+  color: var(--navy-900);
+  font-weight: 800;
+}
+
+.sidebar-credit {
+  padding: 7px 12px;
+  border-top: 1px solid var(--slate-200);
+  background: #f1f5f9;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--slate-600, #475569);
+  flex-shrink: 0;
+}
+
+.sidebar-credit strong {
+  color: var(--navy-900);
+  font-weight: 800;
+}
+
 /* =========================================================================
    MESSENGER FULL-SCREEN APPLICATION SHELL (100vh)
    ========================================================================= */
@@ -498,7 +585,7 @@ textarea.form-control {
   width: 96px;
   height: 96px;
   border-radius: 50%;
-  background: #003b8e;
+  background: #ffffff;
   border: 2.5px solid rgba(255, 255, 255, 0.72);
   box-shadow: 0 6px 18px rgba(0, 15, 45, 0.35);
   overflow: hidden;
@@ -1360,7 +1447,11 @@ tr:hover td {
   }
 
   .msg-sidebar-footer {
-    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: 10px;
+  }
+
+  .sidebar-credit {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
   .install-banner {

@@ -78,7 +78,7 @@ async function sendPushToUser(userId, { title, body, url = '/', tag = 'tablegat'
 
     const unread_count = badgeCount !== null ? badgeCount : await computeUserBadgeCount(userId, role);
     const payload = JSON.stringify({
-      title: String(title || 'بوابة التبليغات'),
+      title: String(title || 'بوابة التبليغات والكتب الرسمية'),
       body: String(body || 'لديك إشعار جديد'),
       url,
       tag,

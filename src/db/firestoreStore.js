@@ -4,12 +4,30 @@ function genId() {
   return crypto.randomUUID();
 }
 
+function normalizeIdNumber(val) {
+  return String(val || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\s+/g, '')
+    .trim();
+}
+
+function normalizeArabicName(val) {
+  return String(val || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .toLowerCase();
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
 
 const DEFAULT_SETTINGS = {
-  site_name: 'بوابة التبليغات',
+  site_name: 'بوابة التبليغات والكتب الرسمية',
   site_subtitle: '',
   allow_self_registration: true,
   site_url: process.env.SITE_URL || `http://localhost:${process.env.PORT || 3000}`,
@@ -22,7 +40,7 @@ const DEFAULT_SETTINGS = {
   smtp_secure: String(process.env.SMTP_SECURE || 'false').toLowerCase() === 'true',
   smtp_user: process.env.SMTP_USER || '',
   smtp_pass: process.env.SMTP_PASS || '',
-  smtp_from_name: process.env.SMTP_FROM_NAME || 'بوابة التبليغات',
+  smtp_from_name: process.env.SMTP_FROM_NAME || 'بوابة التبليغات والكتب الرسمية',
   smtp_from_email: process.env.SMTP_FROM_EMAIL || ''
 };
 
@@ -44,7 +62,14 @@ class FirestoreStore {
       await this.col('settings').doc('portal_config').set(DEFAULT_SETTINGS);
       return { ...DEFAULT_SETTINGS };
     }
-    return { ...DEFAULT_SETTINGS, ...snap.data() };
+    const merged = { ...DEFAULT_SETTINGS, ...snap.data() };
+    if (merged.site_name === 'بوابة التبليغات') {
+      merged.site_name = 'بوابة التبليغات والكتب الرسمية';
+    }
+    if (merged.smtp_from_name === 'بوابة التبليغات') {
+      merged.smtp_from_name = 'بوابة التبليغات والكتب الرسمية';
+    }
+    return merged;
   }
 
   async updateSettings(patch) {
@@ -67,6 +92,20 @@ class FirestoreStore {
     const qs = await this.col('users').where('email', '==', normalized).limit(1).get();
     if (qs.empty) return null;
     return qs.docs[0].data();
+  }
+
+  async getUserByIdNumber(idNumber) {
+    const normalized = normalizeIdNumber(idNumber);
+    if (!normalized) return null;
+    const users = await this.listUsers();
+    return users.find((u) => normalizeIdNumber(u.id_number) === normalized) || null;
+  }
+
+  async findUsersByName(fullName) {
+    const normalized = normalizeArabicName(fullName);
+    if (!normalized) return [];
+    const users = await this.listUsers();
+    return users.filter((u) => normalizeArabicName(u.full_name) === normalized);
   }
 
   async listUsers() {

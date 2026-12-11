@@ -159,7 +159,7 @@ function resolveRuntimeMailConfig(settings) {
   const smtpUser = (process.env.SMTP_USER || settings.smtp_user || '').trim();
   const smtpPass = (process.env.SMTP_PASS || settings.smtp_pass || '').trim();
   const fromEmail = (process.env.SMTP_FROM_EMAIL || settings.smtp_from_email || smtpUser || '').trim();
-  const fromName = (settings.smtp_from_name || process.env.SMTP_FROM_NAME || settings.site_name || 'بوابة التبليغات').trim();
+  const fromName = (settings.smtp_from_name || process.env.SMTP_FROM_NAME || settings.site_name || 'بوابة التبليغات والكتب الرسمية').trim();
 
   const readyByProvider = {
     gas: Boolean(gasUrl),
@@ -298,8 +298,21 @@ async function dispatchSingleEmail({ settings, toEmail, toName, subject, html })
   });
 }
 
+function hasValidEmail(recipient) {
+  return Boolean(recipient && recipient.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(recipient.email).trim()));
+}
+
 async function sendIndividualAnnouncementEmail({ recipient, announcement, notificationId }) {
   const store = getStore();
+  if (!hasValidEmail(recipient)) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, {
+        email_status: 'skipped',
+        email_error: 'لا يوجد بريد إلكتروني مسجّل لهذا الموظف'
+      });
+    }
+    return { status: 'skipped' };
+  }
   const settings = await store.getSettings();
   const cfg = resolveRuntimeMailConfig(settings);
 
@@ -343,6 +356,15 @@ async function sendIndividualAnnouncementEmail({ recipient, announcement, notifi
 
 async function sendRegistrationReceivedEmail(recipient, notificationId = null) {
   const store = getStore();
+  if (!hasValidEmail(recipient)) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, {
+        email_status: 'skipped',
+        email_error: 'لا يوجد بريد إلكتروني مسجّل لهذا الموظف'
+      });
+    }
+    return { status: 'skipped' };
+  }
   const settings = await store.getSettings();
   const cfg = resolveRuntimeMailConfig(settings);
   if (!cfg.enabled) {
@@ -377,6 +399,15 @@ async function sendRegistrationReceivedEmail(recipient, notificationId = null) {
 
 async function sendAccountApprovedEmail(recipient, notificationId = null) {
   const store = getStore();
+  if (!hasValidEmail(recipient)) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, {
+        email_status: 'skipped',
+        email_error: 'لا يوجد بريد إلكتروني مسجّل لهذا الموظف'
+      });
+    }
+    return { status: 'skipped' };
+  }
   const settings = await store.getSettings();
   const cfg = resolveRuntimeMailConfig(settings);
   if (!cfg.enabled) {
@@ -411,6 +442,15 @@ async function sendAccountApprovedEmail(recipient, notificationId = null) {
 
 async function sendPrivateMessageEmail({ recipient, messageBody, hasAttachment, notificationId = null }) {
   const store = getStore();
+  if (!hasValidEmail(recipient)) {
+    if (notificationId) {
+      await store.updateNotification(notificationId, {
+        email_status: 'skipped',
+        email_error: 'لا يوجد بريد إلكتروني مسجّل لهذا الموظف'
+      });
+    }
+    return { status: 'skipped' };
+  }
   const settings = await store.getSettings();
   const cfg = resolveRuntimeMailConfig(settings);
   if (!cfg.enabled) {

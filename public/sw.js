@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tablegat-pwa-v9';
+const CACHE_NAME = 'tablegat-pwa-v14';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -52,7 +52,7 @@ self.addEventListener('fetch', (event) => {
 // Background Web Push + Phone App Icon Badge (works even when app is completely closed!)
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'بوابة التبليغات',
+    title: 'بوابة التبليغات والكتب الرسمية',
     body: 'لديك تبليغ أو رسالة جديدة.',
     url: '/',
     tag: 'tablegat-push',
