@@ -357,7 +357,7 @@ router.post('/groups', async (req, res, next) => {
     const name = String(req.body.name || '').trim();
     const description = String(req.body.description || '').trim();
     if (name.length < 2) {
-      return res.status(400).json({ error: 'يرجى إدخال اسم القسم أو المجموعة السرية.' });
+      return res.status(400).json({ error: 'يرجى إدخال اسم القسم أو الكروب الخاص.' });
     }
     const store = getStore();
     const group = await store.createGroup({ name, description });
@@ -402,7 +402,7 @@ router.patch('/groups/:id', async (req, res, next) => {
       );
     }
 
-    res.json({ group: updated, message: 'تم تحديث المجموعة السرية بنجاح.' });
+    res.json({ group: updated, message: 'تم تحديث الكروب الخاص بنجاح.' });
   } catch (err) {
     next(err);
   }
@@ -454,7 +454,7 @@ router.get('/announcements', async (req, res, next) => {
       let target_summary = 'جميع المشتركين المعتمدين';
       if (ann.target_type === 'groups') {
         const names = (ann.target_group_ids || []).map((id) => groupNameMap.get(id) || 'مجموعة محذوفة');
-        target_summary = `مجموعات سرية: ${names.join('، ')}`;
+        target_summary = `كروبات خاصة: ${names.join('، ')}`;
       } else if (ann.target_type === 'users') {
         const names = (ann.target_user_ids || []).map((id) => userNameMap.get(id) || 'مشترك');
         target_summary = `مشتركون محددون (${names.length}): ${names.slice(0, 3).join('، ')}${names.length > 3 ? '...' : ''}`;
@@ -520,7 +520,7 @@ router.post('/announcements', upload.array('attachments', 10), async (req, res, 
       return res.status(400).json({ error: 'يرجى كتابة نص التبليغ أو إرفاق الكتاب الرسمي.' });
     }
     if (target_type === 'groups' && target_group_ids.length === 0) {
-      return res.status(400).json({ error: 'يرجى اختيار مجموعة سرية واحدة على الأقل.' });
+      return res.status(400).json({ error: 'يرجى اختيار كروب خاص واحد على الأقل.' });
     }
     if (target_type === 'users' && target_user_ids.length === 0) {
       return res.status(400).json({ error: 'يرجى اختيار مشترك واحد على الأقل.' });
@@ -910,7 +910,7 @@ router.post('/messages/send', upload.single('attachment'), async (req, res, next
       return res.status(400).json({ error: 'يرجى كتابة نص الرسالة أو إرفاق ملف.' });
     }
     if (target_type === 'groups' && target_group_ids.length === 0) {
-      return res.status(400).json({ error: 'يرجى اختيار مجموعة سرية واحدة على الأقل.' });
+      return res.status(400).json({ error: 'يرجى اختيار كروب خاص واحد على الأقل.' });
     }
     if (target_type === 'users' && target_user_ids.length === 0) {
       return res.status(400).json({ error: 'يرجى اختيار مشترك واحد على الأقل.' });

@@ -370,12 +370,12 @@ textarea.form-control {
 }
 
 .auth-logo-mark {
-  width: 86px;
-  height: 86px;
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
-  margin: 0 auto 12px;
+  margin: 0 auto 14px;
   background: #003b8e;
-  border: 2px solid rgba(255, 255, 255, 0.72);
+  border: 2.5px solid rgba(255, 255, 255, 0.78);
   box-shadow: 0 6px 20px rgba(0, 20, 60, 0.32);
   display: flex;
   align-items: center;
@@ -394,14 +394,14 @@ textarea.form-control {
 }
 
 .sidebar-brand-logo {
-  width: 40px;
-  height: 40px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
   background: #003b8e;
-  border: 1.5px solid #bfd5f8;
-  box-shadow: 0 2px 6px rgba(0, 59, 142, 0.18);
+  border: 2px solid #bfd5f8;
+  box-shadow: 0 3px 8px rgba(0, 59, 142, 0.22);
 }
 
 .avatar.avatar-logo {
@@ -479,56 +479,59 @@ textarea.form-control {
   background: var(--white);
 }
 
-/* Far-right Slim Navigation Rail (Admin) */
+/* Far-right Navigation Sidebar Rail (Admin) */
 .msg-rail {
-  width: 82px;
+  width: 196px;
   background: var(--navy-900);
   color: var(--white);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 14px 8px;
+  padding: 20px 14px;
   gap: 8px;
   flex-shrink: 0;
   border-left: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-y: auto;
 }
 
 .rail-brand {
-  width: 48px;
-  height: 48px;
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
   background: #003b8e;
-  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  border: 2.5px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 6px 18px rgba(0, 15, 45, 0.35);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 10px;
+  margin-bottom: 16px;
   flex-shrink: 0;
 }
 
 .rail-btn {
   width: 100%;
-  padding: 10px 4px;
+  padding: 12px 14px;
   border-radius: 12px;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 15.5px;
   font-weight: 700;
   cursor: pointer;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 8px;
   position: relative;
   transition: background 0.14s, color 0.14s;
   text-align: center;
-  line-height: 1.25;
+  line-height: 1.35;
 }
 
 .rail-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   color: var(--white);
 }
 
@@ -539,15 +542,16 @@ textarea.form-control {
 
 .rail-badge {
   position: absolute;
-  top: 4px;
-  left: 6px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--red-600);
   color: var(--white);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -1379,8 +1383,17 @@ tr:hover td {
 
   .rail-btn {
     width: auto;
-    min-width: 66px;
-    padding: 7px 8px;
+    min-width: 72px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .rail-badge {
+    top: 2px;
+    left: 4px;
+    transform: none;
   }
 
   .msg-sidebar {

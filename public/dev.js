@@ -508,7 +508,7 @@
                     <th>البريد الإلكتروني</th>
                     <th>الحالة / الصلاحية</th>
                     <th>القسم والهوية</th>
-                    <th>الكروبات السرية</th>
+                    <th>الكروبات الخاصة</th>
                     <th>أجهزة الإشعار</th>
                     <th>آخر دخول</th>
                     <th>الإجراءات ورمز الدخول</th>
@@ -567,15 +567,15 @@
     return `
       <div class="card" style="margin-bottom:18px;">
         <div class="card-header">
-          <h3>الكروبات السرية والأعضاء المنتسبون (${groups.length})</h3>
+          <h3>الكروبات الخاصة والأعضاء المنتسبون (${groups.length})</h3>
         </div>
         <div class="card-body">
-          ${groups.length === 0 ? `<div class="empty-state">لا توجد كروبات سرية حالياً.</div>` : `
+          ${groups.length === 0 ? `<div class="empty-state">لا توجد كروبات خاصة حالياً.</div>` : `
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>اسم الكروب السري</th>
+                    <th>اسم الكروب الخاص</th>
                     <th>الوصف</th>
                     <th>عدد الأعضاء</th>
                     <th>الأعضاء</th>
@@ -624,7 +624,7 @@
                     <tr>
                       <td>${esc(a.title)}</td>
                       <td style="font-size:12.5px;">${esc(a.category)} ${a.doc_number ? `— ${esc(a.doc_number)}` : ''}</td>
-                      <td><span class="badge badge-slate">${a.target_type === 'all' ? 'الجميع' : a.target_type === 'groups' ? 'كروبات سرية' : 'محددين'}</span></td>
+                      <td><span class="badge badge-slate">${a.target_type === 'all' ? 'الجميع' : a.target_type === 'groups' ? 'كروبات خاصة' : 'محددين'}</span></td>
                       <td>${a.attachment_count}</td>
                       <td>${a.read_count} قراءة / ${a.download_count} تنزيل</td>
                       <td style="font-size:12px;color:var(--slate-500);">${formatDate(a.created_at)}</td>

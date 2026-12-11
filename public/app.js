@@ -1387,7 +1387,7 @@
           </button>
 
           <button type="button" class="rail-btn ${state.adminSection === 'groups' ? 'active' : ''}" data-admin-section="groups">
-            <span>الكروبات السرية</span>
+            <span>الكروبات الخاصة</span>
           </button>
 
           <button type="button" class="rail-btn ${state.adminSection === 'settings' ? 'active' : ''}" data-admin-section="settings">
@@ -1479,7 +1479,7 @@
         </div>
 
         <div class="msg-chat-list">
-          <div class="msg-section-label">الكروبات السرية (إرسال مستقل لكل عضو)</div>
+          <div class="msg-section-label">الكروبات الخاصة (إرسال مستقل لكل عضو)</div>
           ${groupThreads.map((g) => `
             <button type="button" class="msg-chat-item ${isGroupMode && state.adminSelectedGroupKey === g.group_key ? 'active' : ''}" data-select-group="${esc(g.group_key)}">
               <div class="avatar navy">${g.group_key === 'all' ? 'ك' : esc(getInitials(g.name))}</div>
@@ -1779,18 +1779,18 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label">نطاق الاستهداف السري</label>
+              <label class="form-label">نطاق الاستهداف</label>
               <select name="target_type" id="publish-target-type" class="form-control">
                 <option value="all" ${state.publishTargetType === 'all' ? 'selected' : ''}>جميع الأعضاء المعتمدين (${approvedUsers.length})</option>
-                <option value="groups" ${state.publishTargetType === 'groups' ? 'selected' : ''}>كروبات / مجموعات سرية محددة</option>
+                <option value="groups" ${state.publishTargetType === 'groups' ? 'selected' : ''}>كروبات / مجموعات خاصة محددة</option>
                 <option value="users" ${state.publishTargetType === 'users' ? 'selected' : ''}>أعضاء محددون بالاسم</option>
               </select>
             </div>
 
             ${state.publishTargetType === 'groups' ? `
               <div class="form-group">
-                <label class="form-label">اختر الكروبات السرية:</label>
-                ${state.adminGroups.length === 0 ? '<p class="form-hint">لا توجد كروبات سرية بعد.</p>' : `
+                <label class="form-label">اختر الكروبات الخاصة:</label>
+                ${state.adminGroups.length === 0 ? '<p class="form-hint">لا توجد كروبات خاصة بعد.</p>' : `
                   <div class="picker-box">
                     ${state.adminGroups.map((g) => `
                       <label class="picker-item">
@@ -1896,7 +1896,7 @@
                   <tr>
                     <th>العضو</th>
                     <th>القسم والهوية</th>
-                    <th>الكروبات السرية</th>
+                    <th>الكروبات الخاصة</th>
                     <th>الحالة</th>
                     <th>التاريخ</th>
                     <th>إجراءات</th>
@@ -1949,12 +1949,12 @@
     return `
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
-          <h3 class="card-title">إنشاء كروب / مجموعة سرية جديدة</h3>
+          <h3 class="card-title">إنشاء كروب / مجموعة خاصة جديدة</h3>
         </div>
         <div class="card-body">
           <form id="create-group-form" class="form-grid-3" style="align-items:end;">
             <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label">اسم الكروب / القسم السري *</label>
+              <label class="form-label">اسم الكروب / القسم الخاص *</label>
               <input type="text" name="name" class="form-control" required placeholder="مثال: رؤساء الأقسام" />
             </div>
             <div class="form-group" style="margin-bottom:0;">
@@ -1970,12 +1970,12 @@
 
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">الكروبات السرية الحالية (${state.adminGroups.length})</h3>
+          <h3 class="card-title">الكروبات الخاصة الحالية (${state.adminGroups.length})</h3>
           <span class="badge badge-emerald">لا يعلم أي عضو بوجود باقي الأعضاء</span>
         </div>
         <div class="card-body">
           ${state.adminGroups.length === 0 ? `
-            <div class="empty-state"><p>لم تقم بإنشاء كروبات سرية بعد.</p></div>
+            <div class="empty-state"><p>لم تقم بإنشاء كروبات خاصة بعد.</p></div>
           ` : `
             <div class="table-wrap">
               <table>
@@ -2436,7 +2436,7 @@
             method: 'POST',
             body: { name: fd.get('name'), description: fd.get('description') }
           });
-          showToast('تم إنشاء الكروب السري بنجاح.', 'success');
+          showToast('تم إنشاء الكروب الخاص بنجاح.', 'success');
           await loadAdminCoreData();
           render();
         } catch (err) {
@@ -2454,7 +2454,7 @@
 
     appEl.querySelectorAll('[data-delete-group]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        if (!window.confirm('هل تريد حذف هذا الكروب السري؟ (لن يُحذف الأعضاء أنفسهم)')) return;
+        if (!window.confirm('هل تريد حذف هذا الكروب الخاص؟ (لن يُحذف الأعضاء أنفسهم)')) return;
         try {
           await api(`/api/admin/groups/${btn.getAttribute('data-delete-group')}`, { method: 'DELETE' });
           showToast('تم حذف الكروب بنجاح.', 'success');
@@ -2538,7 +2538,7 @@
             <label class="form-label">المرسل إليهم</label>
             <select name="target_type" id="compose-target-type" class="form-control">
               <option value="all" ${targetType === 'all' ? 'selected' : ''}>جميع الأعضاء المعتمدين (${approvedUsers.length})</option>
-              <option value="groups" ${targetType === 'groups' ? 'selected' : ''}>كروبات سرية محددة</option>
+              <option value="groups" ${targetType === 'groups' ? 'selected' : ''}>كروبات خاصة محددة</option>
               <option value="users" ${targetType === 'users' ? 'selected' : ''}>أعضاء محددون بالاسم</option>
             </select>
             <div class="form-hint">تصل الرسالة لكل عضو في محادثته الفردية الخاصة دون علم الآخرين، ويرد كل عضو بشكل مستقل.</div>
@@ -2547,7 +2547,7 @@
           ${targetType === 'groups' ? `
             <div class="form-group">
               <label class="form-label">اختر الكروبات:</label>
-              ${state.adminGroups.length === 0 ? '<p class="form-hint">لا توجد كروبات سرية بعد.</p>' : `
+              ${state.adminGroups.length === 0 ? '<p class="form-hint">لا توجد كروبات خاصة بعد.</p>' : `
                 <div class="picker-box">
                   ${state.adminGroups.map((g) => `
                     <label class="picker-item">
@@ -2683,7 +2683,7 @@
           </div>
           ${state.adminGroups.length > 0 ? `
             <div class="form-group">
-              <label class="form-label">إضافة إلى كروبات سرية (اختياري):</label>
+              <label class="form-label">إضافة إلى كروبات خاصة (اختياري):</label>
               <div class="picker-box">
                 ${state.adminGroups.map((g) => `
                   <label class="picker-item">
@@ -2779,7 +2779,7 @@
           </div>
           ${state.adminGroups.length > 0 ? `
             <div class="form-group">
-              <label class="form-label">الكروبات السرية التابع لها:</label>
+              <label class="form-label">الكروبات الخاصة التابع لها:</label>
               <div class="picker-box">
                 ${state.adminGroups.map((g) => `
                   <label class="picker-item">
@@ -2827,7 +2827,7 @@
     const membersSet = new Set(group.member_ids || []);
     openModal(`
       <div class="modal-header">
-        <h3>إدارة أعضاء الكروب السري: ${esc(group.name)}</h3>
+        <h3>إدارة أعضاء الكروب الخاص: ${esc(group.name)}</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-close-modal>✕</button>
       </div>
       <form id="manage-group-form">
@@ -2841,7 +2841,7 @@
             <input type="text" name="description" class="form-control" value="${esc(group.description || '')}" />
           </div>
           <div class="form-group">
-            <label class="form-label">اختر الأعضاء ضمن هذا الكروب السري:</label>
+            <label class="form-label">اختر الأعضاء ضمن هذا الكروب الخاص:</label>
             ${state.adminUsers.length === 0 ? '<p class="form-hint">لا يوجد أعضاء بعد.</p>' : `
               <div class="picker-box">
                 ${state.adminUsers.map((u) => `
@@ -2870,7 +2870,7 @@
           body: { name: fd.get('name'), description: fd.get('description'), member_ids: fd.getAll('member_ids') }
         });
         closeModal();
-        showToast('تم حفظ أعضاء الكروب السري.', 'success');
+        showToast('تم حفظ أعضاء الكروب الخاص.', 'success');
         await loadAdminCoreData();
         render();
       } catch (err) {
