@@ -4,7 +4,7 @@
   const state = {
     config: {
       site_name: 'بوابة التبليغات والكتب الرسمية',
-      site_subtitle: 'منصة رسمية آمنة لتبليغ القرارات والكتب الرسمية بخصوصية تامة',
+      site_subtitle: '',
       allow_self_registration: true
     },
     user: null,
@@ -726,7 +726,6 @@
           <div class="auth-hero">
             <div class="auth-logo-mark"><img src="/icons/logo.png" alt="الشعار الرسمي" /></div>
             <h1>${esc(state.config.site_name)}</h1>
-            <p>${esc(state.config.site_subtitle)}</p>
           </div>
 
           ${canReg ? `

@@ -10,7 +10,7 @@ function nowIso() {
 
 const DEFAULT_SETTINGS = {
   site_name: 'بوابة التبليغات والكتب الرسمية',
-  site_subtitle: 'منصة رسمية آمنة لتبليغ القرارات والكتب الرسمية بخصوصية تامة',
+  site_subtitle: '',
   allow_self_registration: true,
   site_url: process.env.SITE_URL || `http://localhost:${process.env.PORT || 3000}`,
   smtp_enabled: String(process.env.SMTP_ENABLED || 'false').toLowerCase() === 'true',
