@@ -13,7 +13,7 @@
     pendingSubmission: null,
     mobileChatOpen: false,
     // Subscriber Messenger state
-    subChannel: 'announcements', // 'announcements' | 'messages'
+    subChannel: 'messages', // direct private chat with Admin only
     announcements: [],
     notifications: [],
     unreadNotifCount: 0,
@@ -681,11 +681,9 @@
       startSSE();
       syncPushIfAlreadyGranted();
     } else if (state.user.status === 'approved') {
-      await Promise.all([
-        loadSubscriberAnnouncements(),
-        loadSubscriberNotifications(),
-        loadSubscriberMessages(state.subChannel === 'messages')
-      ]);
+      state.subChannel = 'messages';
+      state.mobileChatOpen = true;
+      await loadSubscriberMessages(true);
       startSSE();
       syncPushIfAlreadyGranted();
     }
@@ -910,8 +908,6 @@
   // 3. SUBSCRIBER MESSENGER VIEW (FULL-SCREEN 100vh MESSENGER EXPERIENCE)
   // =========================================================================
   function renderSubscriberMessengerView() {
-    const unreadAnns = state.announcements.filter((a) => !a.is_read).length;
-    const latestAnn = state.announcements[0] || null;
     const latestMsg = state.subMessages.length ? state.subMessages[state.subMessages.length - 1] : null;
     const canAskNotif = !pushSubscribedOnDevice;
 
@@ -922,7 +918,7 @@
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
               <div class="sidebar-brand-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
               <div style="min-width:0;">
-                <h1 class="msg-sidebar-title">المحادثات</h1>
+                <h1 class="msg-sidebar-title">المحادثة</h1>
                 <div class="msg-sidebar-sub">${esc(state.config.site_name)}</div>
               </div>
             </div>
@@ -930,7 +926,7 @@
           </div>
 
           <div class="msg-privacy-strip">
-            خصوصية تامة: محادثاتك وتبليغاتك سرية ولا يعلم بوجودك أي مشترك آخر.
+            خصوصية تامة: محادثتك خاصة بينك وبين الإدارة فقط ولا يطلع عليها أي عضو آخر.
           </div>
 
           ${!pushSubscribedOnDevice ? `
@@ -946,26 +942,10 @@
           `}
 
           <div class="msg-chat-list">
-            <div class="msg-section-label">قنواتك الخاصة مع الإدارة</div>
+            <div class="msg-section-label">المراسلة الخاصة مع الإدارة</div>
 
-            <button type="button" class="msg-chat-item ${state.subChannel === 'announcements' ? 'active' : ''}" data-sub-channel="announcements">
+            <button type="button" class="msg-chat-item active" data-sub-channel="messages">
               <div class="avatar avatar-logo"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
-              <div class="msg-chat-item-body">
-                <div class="msg-chat-item-top">
-                  <span class="msg-chat-item-name">التبليغات والكتب الرسمية</span>
-                  <span class="msg-chat-item-time">${latestAnn ? formatShortTime(latestAnn.created_at) : ''}</span>
-                </div>
-                <div class="msg-chat-item-top" style="margin-top:2px;">
-                  <span class="msg-chat-item-preview ${unreadAnns > 0 ? 'unread' : ''}">
-                    ${latestAnn ? esc(latestAnn.title) : 'لا توجد تبليغات رسمية بعد'}
-                  </span>
-                  ${unreadAnns > 0 ? `<span class="unread-pill">${unreadAnns}</span>` : ''}
-                </div>
-              </div>
-            </button>
-
-            <button type="button" class="msg-chat-item ${state.subChannel === 'messages' ? 'active' : ''}" data-sub-channel="messages">
-              <div class="avatar">إ</div>
               <div class="msg-chat-item-body">
                 <div class="msg-chat-item-top">
                   <span class="msg-chat-item-name">الإدارة — المراسلة الخاصة</span>
@@ -999,7 +979,7 @@
         </aside>
 
         <main class="msg-stage">
-          ${state.subChannel === 'messages' ? renderSubscriberPrivateChatStage() : renderSubscriberAnnouncementsChannel()}
+          ${renderSubscriberPrivateChatStage()}
         </main>
       </div>
     `;
@@ -1163,11 +1143,11 @@
     return `
       <div class="msg-stage-header">
         <div class="msg-stage-peer">
-          <button type="button" class="btn btn-soft btn-sm msg-mobile-back" id="btn-mobile-back">رجوع</button>
-          <div class="avatar sm">إ</div>
+          <button type="button" class="btn btn-soft btn-sm msg-mobile-back" id="btn-mobile-back">القائمة</button>
+          <div class="avatar avatar-logo sm"><img src="/icons/moys-logo.png" alt="الشعار الرسمي" /></div>
           <div>
             <h2 class="msg-stage-name">الإدارة — المراسلة الخاصة</h2>
-            <div class="msg-stage-sub">محادثة فردية مستقلة وسرية بينك وبين الإدارة فقط</div>
+            <div class="msg-stage-sub">محادثة فردية مستقلة وخاصة بينك وبين الإدارة فقط</div>
           </div>
         </div>
         <div class="msg-stage-actions">
