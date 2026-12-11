@@ -78,8 +78,7 @@
         const pending = state.adminUsers.filter((u) => u.status === 'pending').length;
         total = pending + (state.adminTotalUnreadMsgs || 0);
       } else if (state.user.status === 'approved') {
-        const unreadAnns = state.announcements.filter((a) => !a.is_read).length;
-        total = unreadAnns + (state.subUnreadMsgCount || 0);
+        total = state.subUnreadMsgCount || 0;
       }
       if (total > 0) {
         navigator.setAppBadge(total).catch(() => {});
@@ -753,8 +752,8 @@
             ` : tab === 'login' ? `
               <form id="login-form" autocomplete="off">
                 <div class="form-group">
-                  <label class="form-label">البريد الإلكتروني</label>
-                  <input type="text" name="identifier" class="form-control" required placeholder="أدخل البريد الإلكتروني" autocomplete="off" />
+                  <label class="form-label">البريد الإلكتروني أو الاسم أو رقم الهوية (للموظف)</label>
+                  <input type="text" name="identifier" class="form-control" required placeholder="أدخل البريد الإلكتروني أو الاسم أو رقم الهوية (للموظف)" autocomplete="off" />
                 </div>
                 <div class="form-group">
                   <label class="form-label">كلمة المرور</label>
