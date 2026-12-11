@@ -1,13 +1,15 @@
-const CACHE_NAME = 'tablegat-pwa-v14';
+const CACHE_NAME = 'tablegat-pwa-v18';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
-  '/manifest.json',
+  '/manifest.json?v=2',
   '/icons/logo.png',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  '/icons/moys-icon-180.png',
+  '/icons/moys-icon-192.png',
+  '/icons/moys-icon-512.png',
+  '/icons/moys-icon-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -78,8 +80,8 @@ self.addEventListener('push', (event) => {
   tasks.push(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
+      icon: '/icons/moys-icon-192.png',
+      badge: '/icons/moys-icon-192.png',
       dir: 'rtl',
       lang: 'ar',
       vibrate: [200, 100, 200],

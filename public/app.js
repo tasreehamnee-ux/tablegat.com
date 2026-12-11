@@ -432,8 +432,8 @@
             .then((reg) =>
               reg.showNotification(title, {
                 body: body || 'لديك رسالة أو تبليغ رسمي جديد.',
-                icon: '/icons/icon-192.png',
-                badge: '/icons/icon-192.png',
+                icon: '/icons/moys-icon-192.png',
+                badge: '/icons/moys-icon-192.png',
                 dir: 'rtl',
                 lang: 'ar'
               })
@@ -721,7 +721,6 @@
   function renderAuthView() {
     const canReg = state.config.allow_self_registration;
     const tab = canReg ? state.authTab : 'login';
-    const isAdminLogin = state.loginMode === 'admin';
 
     return `
       <div class="auth-wrapper">
@@ -746,39 +745,22 @@
                   (${esc(state.pendingSubmission.department)})${state.pendingSubmission.id_number ? ` برقم الهوية الوزارية <strong>${esc(state.pendingSubmission.id_number)}</strong>` : ''}.
                 </p>
                 <p class="form-hint" style="margin-bottom:16px;">
-                  الطلب الآن قيد المراجعة لدى الإدارة، وبعد موافقة الأدمن يمكنك الدخول مباشرة باسم الموظف أو برقم الهوية الوزارية.
+                  الطلب الآن قيد المراجعة لدى الإدارة، وبعد موافقة الأدمن يمكنك الدخول مباشرة.
                 </p>
                 <button type="button" class="btn btn-primary btn-block" id="btn-back-to-login">العودة إلى تسجيل الدخول</button>
               </div>
             ` : tab === 'login' ? `
-              ${!isAdminLogin ? `
-                <form id="login-form" autocomplete="off">
-                  <div class="form-group">
-                    <label class="form-label">اسم الموظف أو رقم الهوية الوزارية</label>
-                    <input type="text" name="identifier" class="form-control" required placeholder="أدخل اسم الموظف أو رقم الهوية الوزارية" autocomplete="off" />
-                    <div class="form-hint">دخول الموظف بالاسم الكامل أو برقم الهوية الوزارية بعد موافقة الأدمن على طلب الانضمام.</div>
-                  </div>
-                  <button type="submit" class="btn btn-primary btn-block">دخول إلى البوابة</button>
-                </form>
-                <div class="login-mode-switch">
-                  <button type="button" class="btn-link" data-login-mode="admin">دخول الإدارة (البريد الإلكتروني وكلمة المرور)</button>
+              <form id="login-form" autocomplete="off">
+                <div class="form-group">
+                  <label class="form-label">البريد الإلكتروني / اسم الموظف أو رقم الهوية</label>
+                  <input type="text" name="identifier" class="form-control" required placeholder="أدخل البريد الإلكتروني أو اسم الموظف / رقم الهوية" autocomplete="off" />
                 </div>
-              ` : `
-                <form id="login-form" autocomplete="off">
-                  <div class="form-group">
-                    <label class="form-label">البريد الإلكتروني للإدارة</label>
-                    <input type="email" name="email" class="form-control" required placeholder="أدخل البريد الإلكتروني" autocomplete="off" />
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">كلمة المرور</label>
-                    <input type="password" name="password" class="form-control" required placeholder="أدخل كلمة المرور" autocomplete="new-password" />
-                  </div>
-                  <button type="submit" class="btn btn-primary btn-block">دخول الإدارة</button>
-                </form>
-                <div class="login-mode-switch">
-                  <button type="button" class="btn-link" data-login-mode="employee">العودة إلى دخول الموظف</button>
+                <div class="form-group">
+                  <label class="form-label">كلمة المرور</label>
+                  <input type="password" name="password" class="form-control" placeholder="أدخل كلمة المرور (للإدارة)" autocomplete="new-password" />
                 </div>
-              `}
+                <button type="submit" class="btn btn-primary btn-block">دخول إلى البوابة</button>
+              </form>
             ` : `
               <form id="register-form" autocomplete="off">
                 <div class="form-group">
@@ -793,9 +775,6 @@
                   <label class="form-label">رقم الهوية الوزارية (اختياري)</label>
                   <input type="text" name="id_number" class="form-control" placeholder="أدخل رقم الهوية الوزارية إن وجد" inputmode="numeric" />
                 </div>
-                <p class="form-hint" style="margin-bottom:14px;">
-                  بعد إرسال الطلب سيظهر لدى الأدمن للموافقة عليه، وبعد الموافقة يمكنك الدخول مباشرة باسم الموظف أو رقم الهوية الوزارية.
-                </p>
                 <button type="submit" class="btn btn-emerald btn-block">إرسال طلب الانضمام</button>
               </form>
             `}
@@ -820,17 +799,9 @@
       });
     });
 
-    appEl.querySelectorAll('[data-login-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.loginMode = btn.getAttribute('data-login-mode');
-        render();
-      });
-    });
-
     document.getElementById('btn-back-to-login')?.addEventListener('click', () => {
       state.pendingSubmission = null;
       state.authTab = 'login';
-      state.loginMode = 'employee';
       render();
     });
 
@@ -842,12 +813,12 @@
         btn.disabled = true;
         try {
           const fd = new FormData(loginForm);
-          const payload = state.loginMode === 'admin'
-            ? { email: fd.get('email'), password: fd.get('password') }
-            : { identifier: fd.get('identifier') };
           const res = await api('/api/auth/login', {
             method: 'POST',
-            body: payload
+            body: {
+              identifier: fd.get('identifier'),
+              password: fd.get('password')
+            }
           });
           state.user = res.user;
           await hydrateForRole();
@@ -965,8 +936,8 @@
               <button type="button" class="btn btn-primary btn-sm" id="btn-enable-browser-notifs-banner">تفعيل الآن</button>
             </div>
           ` : `
-            <div style="padding:7px 12px;background:#e8f0fe;border-bottom:1px solid #bfd5f8;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <span style="font-size:11.5px;font-weight:700;color:#1e3a8a;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
+            <div style="padding:7px 12px;background:#e7f5ec;border-bottom:1px solid #b7dec4;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span style="font-size:11.5px;font-weight:700;color:#073b1a;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
               <button type="button" class="btn btn-soft btn-sm" id="btn-test-phone-push">اختبار إشعار</button>
             </div>
           `}
@@ -1500,8 +1471,8 @@
             <button type="button" class="btn btn-primary btn-sm" id="btn-enable-admin-push-banner">تفعيل الآن</button>
           </div>
         ` : `
-          <div style="padding:7px 12px;background:#e8f0fe;border-bottom:1px solid #bfd5f8;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span style="font-size:11.5px;font-weight:700;color:#1e3a8a;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
+          <div style="padding:7px 12px;background:#e7f5ec;border-bottom:1px solid #b7dec4;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11.5px;font-weight:700;color:#073b1a;">إشعارات الهاتف مفعّلة على هذا الجهاز</span>
             <button type="button" class="btn btn-soft btn-sm" id="btn-test-phone-push">اختبار إشعار</button>
           </div>
         `}

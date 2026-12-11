@@ -17,7 +17,7 @@ function priorityBadge(priority) {
   if (priority === 'important') {
     return { label: 'مهم', bg: '#FEF3C7', color: '#92400E' };
   }
-  return { label: 'رسمي', bg: '#E0F2FE', color: '#075985' };
+  return { label: 'رسمي', bg: '#E7F5EC', color: '#0B5726' };
 }
 
 function buildAnnouncementEmailHtml({ settings, recipient, announcement }) {
@@ -31,7 +31,7 @@ function buildAnnouncementEmailHtml({ settings, recipient, announcement }) {
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:600px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;box-shadow:0 4px 20px rgba(15,41,66,0.06);">
-    <div style="background:#003B8E;color:#FFFFFF;padding:24px 28px;">
+    <div style="background:#0B5726;color:#FFFFFF;padding:24px 28px;">
       <div style="font-size:13px;opacity:0.85;margin-bottom:6px;">${escapeHtml(settings.site_name)}</div>
       <h1 style="margin:0;font-size:20px;line-height:1.5;">إشعار بتبليغ جديد</h1>
     </div>
@@ -39,7 +39,7 @@ function buildAnnouncementEmailHtml({ settings, recipient, announcement }) {
       <p style="margin:0 0 16px;font-size:15px;">مرحباً <strong>${escapeHtml(recipient.full_name)}</strong>،</p>
       <p style="margin:0 0 18px;font-size:14px;color:#475569;">تم نشر تبليغ / كتاب رسمي جديد مخصّص لك في البوابة:</p>
 
-      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-right:4px solid #003B8E;border-radius:10px;padding:18px;margin-bottom:20px;">
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-right:4px solid #0B5726;border-radius:10px;padding:18px;margin-bottom:20px;">
         <div style="margin-bottom:10px;">
           <span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:bold;background:${badge.bg};color:${badge.color};">${badge.label}</span>
           <span style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;background:#E2E8F0;color:#334155;margin-right:6px;">${escapeHtml(announcement.category || 'تبليغ')}</span>
@@ -53,13 +53,13 @@ function buildAnnouncementEmailHtml({ settings, recipient, announcement }) {
         </div>` : ''}
         <p style="margin:0;font-size:14px;line-height:1.8;color:#334155;white-space:pre-line;">${escapeHtml(excerpt)}${announcement.body && announcement.body.length > 450 ? '...' : ''}</p>
         ${attachmentsCount > 0 ? `
-        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #CBD5E1;font-size:13px;color:#003B8E;font-weight:bold;">
+        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed #CBD5E1;font-size:13px;color:#0B5726;font-weight:bold;">
           يحتوي هذا التبليغ على (${attachmentsCount}) مرفق / كتاب رسمي قابل للتنزيل داخل البوابة.
         </div>` : ''}
       </div>
 
       <div style="text-align:center;margin:24px 0;">
-        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#003B8E;color:#FFFFFF;text-decoration:none;padding:12px 28px;border-radius:8px;font-size:15px;font-weight:bold;">عرض التبليغ وتنزيل الكتاب الرسمي</a>
+        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#0B5726;color:#FFFFFF;text-decoration:none;padding:12px 28px;border-radius:8px;font-size:15px;font-weight:bold;">عرض التبليغ وتنزيل الكتاب الرسمي</a>
       </div>
 
       <p style="margin:18px 0 0;font-size:12px;color:#64748B;border-top:1px solid #F1F5F9;padding-top:14px;">
@@ -78,14 +78,14 @@ function buildRegistrationReceivedEmailHtml({ settings, recipient }) {
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
-    <div style="background:#003B8E;color:#FFFFFF;padding:22px 26px;">
+    <div style="background:#0B5726;color:#FFFFFF;padding:22px 26px;">
       <h1 style="margin:0;font-size:19px;">${escapeHtml(settings.site_name)}</h1>
     </div>
     <div style="padding:26px;">
       <p style="font-size:15px;margin-top:0;">مرحباً <strong>${escapeHtml(recipient.full_name)}</strong>،</p>
       <p style="font-size:14px;line-height:1.8;color:#334155;">تم استلام طلب انضمامك بنجاح وهو الآن قيد المراجعة من قبل الإدارة. سيصلك إشعار بريدي فور الموافقة على حسابك وتفعيله.</p>
       <div style="text-align:center;margin:24px 0;">
-        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#003B8E;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">زيارة البوابة</a>
+        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#0B5726;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">زيارة البوابة</a>
       </div>
     </div>
   </div>
@@ -101,19 +101,19 @@ function buildPrivateMessageEmailHtml({ settings, recipient, messageBody, hasAtt
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:580px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
-    <div style="background:#003B8E;color:#FFFFFF;padding:22px 26px;">
+    <div style="background:#0B5726;color:#FFFFFF;padding:22px 26px;">
       <div style="font-size:13px;opacity:0.85;margin-bottom:4px;">${escapeHtml(settings.site_name)}</div>
       <h1 style="margin:0;font-size:19px;">رسالة خاصة جديدة من الإدارة</h1>
     </div>
     <div style="padding:26px;">
       <p style="font-size:15px;margin-top:0;">مرحباً <strong>${escapeHtml(recipient.full_name)}</strong>،</p>
       <p style="font-size:14px;color:#475569;margin-bottom:14px;">لديك رسالة خاصة جديدة من الإدارة يمكنك الاطلاع عليها والرد عليها بشكل مستقل داخل البوابة:</p>
-      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-right:4px solid #003B8E;border-radius:10px;padding:16px;margin-bottom:18px;">
+      <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-right:4px solid #0B5726;border-radius:10px;padding:16px;margin-bottom:18px;">
         <p style="margin:0;font-size:14px;line-height:1.8;color:#1E293B;white-space:pre-line;">${escapeHtml(excerpt)}${messageBody && messageBody.length > 400 ? '...' : ''}</p>
-        ${hasAttachment ? `<div style="margin-top:10px;padding-top:10px;border-top:1px dashed #CBD5E1;font-size:13px;color:#003B8E;font-weight:bold;">تحتوي هذه الرسالة على ملف مرفق قابل للتنزيل داخل البوابة.</div>` : ''}
+        ${hasAttachment ? `<div style="margin-top:10px;padding-top:10px;border-top:1px dashed #CBD5E1;font-size:13px;color:#0B5726;font-weight:bold;">تحتوي هذه الرسالة على ملف مرفق قابل للتنزيل داخل البوابة.</div>` : ''}
       </div>
       <div style="text-align:center;margin:22px 0;">
-        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#003B8E;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">فتح المراسلة والرد على الإدارة</a>
+        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#0B5726;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">فتح المراسلة والرد على الإدارة</a>
       </div>
       <p style="margin:16px 0 0;font-size:12px;color:#64748B;border-top:1px solid #F1F5F9;padding-top:12px;">
         هذه الرسالة خاصة بك ومستقلة تماماً؛ ردّك عليها يصل إلى الإدارة فقط ولا يطلع عليه أي مشترك آخر.
@@ -131,14 +131,14 @@ function buildApprovalEmailHtml({ settings, recipient }) {
 <head><meta charset="UTF-8" /></head>
 <body style="margin:0;padding:24px;background:#F4F6F9;font-family:Arial,Tahoma,sans-serif;font-weight:bold;color:#1E293B;direction:rtl;">
   <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:14px;overflow:hidden;border:1px solid #E2E8F0;">
-    <div style="background:#003B8E;color:#FFFFFF;padding:22px 26px;">
+    <div style="background:#0B5726;color:#FFFFFF;padding:22px 26px;">
       <h1 style="margin:0;font-size:19px;">${escapeHtml(settings.site_name)}</h1>
     </div>
     <div style="padding:26px;">
       <p style="font-size:15px;margin-top:0;">مرحباً <strong>${escapeHtml(recipient.full_name)}</strong>،</p>
       <p style="font-size:14px;line-height:1.8;color:#334155;">تمت الموافقة على طلب اشتراكك من قبل الإدارة بنجاح. يمكنك الآن تسجيل الدخول للاطلاع على التبليغات وتنزيل الكتب الرسمية الخاصة بك بخصوصية تامة.</p>
       <div style="text-align:center;margin:24px 0;">
-        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#004AAD;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">الدخول إلى البوابة</a>
+        <a href="${escapeHtml(siteUrl)}" style="display:inline-block;background:#0F7A35;color:#FFFFFF;text-decoration:none;padding:12px 26px;border-radius:8px;font-size:15px;font-weight:bold;">الدخول إلى البوابة</a>
       </div>
     </div>
   </div>
@@ -497,7 +497,7 @@ async function sendTestEmail(targetEmail) {
     toName: targetEmail,
     subject: `رسالة اختبار - ${settings.site_name}`,
     html: `<div dir="rtl" style="font-family:Arial,Tahoma,sans-serif;font-weight:bold;padding:20px;">
-      <h2 style="color:#003B8E;">نجح إعداد إرسال الإشعارات البريدية</h2>
+      <h2 style="color:#0B5726;">نجح إعداد إرسال الإشعارات البريدية</h2>
       <p>إعدادات البريد في <strong>${escapeHtml(settings.site_name)}</strong> تعمل بشكل صحيح وسيتم إرسال إشعارات التبليغات لكل مشترك بشكل فردي وسري.</p>
     </div>`
   });

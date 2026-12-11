@@ -133,39 +133,40 @@ router.post('/auth/register', authLimiter, async (req, res, next) => {
 router.post('/auth/login', authLimiter, async (req, res, next) => {
   try {
     const store = getStore();
-    const rawIdentifier = String(req.body.identifier ?? req.body.id_number ?? '').trim();
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const rawIdentifier = String(req.body.identifier ?? req.body.email ?? req.body.id_number ?? '').trim();
     const password = String(req.body.password || '');
 
-    // Mode 1: Employee login using Name or Ministerial ID number (after Admin approval)
-    if (rawIdentifier && !email && !password) {
-      const normId = normalizeIdNumber(rawIdentifier);
-      let user = normId ? await store.getUserByIdNumber(normId) : null;
-      if (user && user.role !== 'subscriber') user = null;
+    if (!rawIdentifier) {
+      return res.status(400).json({ error: 'يرجى إدخال البريد الإلكتروني أو اسم الموظف أو رقم الهوية.' });
+    }
 
-      if (!user) {
-        const matches = (await store.findUsersByName(rawIdentifier)).filter((u) => u.role === 'subscriber');
-        if (matches.length === 1) {
-          user = matches[0];
-        } else if (matches.length > 1) {
-          return res.status(409).json({
-            error: 'يوجد أكثر من موظف بنفس الاسم. يرجى الدخول برقم الهوية الوزارية أو التواصل مع الأدمن.'
-          });
-        }
+    // Mode 1: Email + password login (Admin or email-based account)
+    if (rawIdentifier.includes('@')) {
+      const email = rawIdentifier.toLowerCase();
+      if (!password) {
+        return res.status(400).json({ error: 'يرجى إدخال كلمة المرور.' });
       }
 
-      if (!user) {
-        return res.status(401).json({ error: 'اسم الموظف أو رقم الهوية الوزارية غير مسجّل في البوابة.' });
+      const user = await store.getUserByEmail(email);
+      if (!user || !user.password_hash) {
+        return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' });
       }
-      if (user.status === 'pending') {
-        return res.status(403).json({
-          code: 'ACCOUNT_PENDING',
-          error: 'طلب انضمامك ما زال قيد المراجعة بانتظار موافقة الأدمن. سيتم السماح بالدخول فور الموافقة.'
-        });
+
+      const valid = await bcrypt.compare(password, user.password_hash);
+      if (!valid) {
+        return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' });
       }
+
       if (user.status === 'suspended') {
         return res.status(403).json({
           error: 'تم تعليق هذا الحساب من قبل الإدارة. يرجى التواصل مع الأدمن.'
+        });
+      }
+
+      if (user.role === 'subscriber' && user.status === 'pending') {
+        return res.status(403).json({
+          code: 'ACCOUNT_PENDING',
+          error: 'طلب انضمامك ما زال قيد المراجعة بانتظار موافقة الأدمن.'
         });
       }
 
@@ -178,31 +179,45 @@ router.post('/auth/login', authLimiter, async (req, res, next) => {
       });
     }
 
-    // Mode 2: Admin (or legacy account) login using email & password
-    if (!email || !password) {
-      return res.status(400).json({ error: 'يرجى إدخال اسم الموظف أو رقم الهوية الوزارية، أو البريد الإلكتروني وكلمة المرور للإدارة.' });
+    // Mode 2: Employee login using Ministerial ID or Full Name (after Admin approval)
+    const normId = normalizeIdNumber(rawIdentifier);
+    let user = normId ? await store.getUserByIdNumber(normId) : null;
+    if (user && user.role !== 'subscriber') user = null;
+
+    if (!user) {
+      const matches = (await store.findUsersByName(rawIdentifier)).filter((u) => u.role === 'subscriber');
+      if (matches.length === 1) {
+        user = matches[0];
+      } else if (matches.length > 1) {
+        return res.status(409).json({
+          error: 'يوجد أكثر من موظف بنفس الاسم. يرجى الدخول برقم الهوية الوزارية أو التواصل مع الأدمن.'
+        });
+      }
     }
 
-    const user = await store.getUserByEmail(email);
-    if (!user || !user.password_hash) {
-      return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' });
+    if (!user) {
+      return res.status(401).json({ error: 'بيانات الدخول غير صحيحة أو غير مسجّلة في البوابة.' });
     }
 
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) {
-      return res.status(401).json({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' });
+    if (user.password_hash) {
+      if (!password) {
+        return res.status(400).json({ error: 'يرجى إدخال كلمة المرور.' });
+      }
+      const valid = await bcrypt.compare(password, user.password_hash);
+      if (!valid) {
+        return res.status(401).json({ error: 'كلمة المرور غير صحيحة.' });
+      }
     }
 
+    if (user.status === 'pending') {
+      return res.status(403).json({
+        code: 'ACCOUNT_PENDING',
+        error: 'طلب انضمامك ما زال قيد المراجعة بانتظار موافقة الأدمن. سيتم السماح بالدخول فور الموافقة.'
+      });
+    }
     if (user.status === 'suspended') {
       return res.status(403).json({
         error: 'تم تعليق هذا الحساب من قبل الإدارة. يرجى التواصل مع الأدمن.'
-      });
-    }
-
-    if (user.role === 'subscriber' && user.status === 'pending') {
-      return res.status(403).json({
-        code: 'ACCOUNT_PENDING',
-        error: 'طلب انضمامك ما زال قيد المراجعة بانتظار موافقة الأدمن.'
       });
     }
 
@@ -210,7 +225,7 @@ router.post('/auth/login', authLimiter, async (req, res, next) => {
     const session = await store.createSession(user.id);
     setSessionCookie(res, session.token);
 
-    res.json({
+    return res.json({
       user: sanitizeUserForSelf(user)
     });
   } catch (err) {

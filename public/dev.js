@@ -319,7 +319,7 @@
       message_files: { count: 0, bytes: 0 },
       id_documents: { count: 0, bytes: 0 }
     };
-    const barColor = st.used_percent >= 80 ? '#c53030' : st.used_percent >= 50 ? '#b7791f' : '#004aad';
+    const barColor = st.used_percent >= 80 ? '#c81e1e' : st.used_percent >= 50 ? '#b7791f' : '#0f7a35';
     const barLabel = st.used_percent >= 80 ? 'قارب على الامتلاء' : st.used_percent >= 50 ? 'استخدام متوسط' : 'المساحة آمنة وممتازة';
     const barBadge = st.used_percent >= 80 ? 'badge-red' : st.used_percent >= 50 ? 'badge-amber' : 'badge-blue';
     const admins = (d.users || []).filter((u) => u.role === 'admin');
@@ -354,7 +354,7 @@
             <span>المساحة المستخدمة التقديرية: <strong>${formatBytes(st.estimated_used_bytes)}</strong> من أصل <strong>1024 MB (1 GB)</strong></span>
             <span style="color:var(--slate-500);">المتبقي: ${formatBytes(Math.max(0, st.quota_bytes - st.estimated_used_bytes))}</span>
           </div>
-          <div style="width:100%;height:14px;background:#e5eefb;border-radius:999px;overflow:hidden;margin-bottom:14px;">
+          <div style="width:100%;height:14px;background:#e6f4ea;border-radius:999px;overflow:hidden;margin-bottom:14px;">
             <div style="height:100%;width:${Math.max(st.used_percent, st.estimated_used_bytes > 0 ? 1 : 0)}%;background:${barColor};border-radius:999px;transition:width 0.3s ease;"></div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;font-size:12.5px;">
@@ -766,7 +766,7 @@
       </div>
       <form id="dev-reset-code-form">
         <div class="modal-body">
-          <div style="padding:10px 12px;border-radius:10px;background:#f3f6fb;border:1px solid var(--slate-200);margin-bottom:14px;font-size:13px;">
+          <div style="padding:10px 12px;border-radius:10px;background:#f4f7f5;border:1px solid var(--slate-200);margin-bottom:14px;font-size:13px;">
             <div>الحساب: <strong>${esc(user.full_name)}</strong> (${user.role === 'admin' ? 'أدمن النظام' : 'مشترك'})</div>
             <div style="margin-top:4px;">البريد الإلكتروني: <strong>${esc(user.email)}</strong></div>
           </div>
@@ -819,9 +819,9 @@
           </div>
           <div class="modal-body" style="font-size:14px;">
             <p style="margin-top:0;">تم تحديث رمز الدخول للحساب <strong>${esc(res.full_name)}</strong>:</p>
-            <div style="padding:14px;border-radius:12px;background:#e6effc;border:1px solid #bfd5f8;direction:ltr;text-align:left;line-height:1.9;">
+            <div style="padding:14px;border-radius:12px;background:#e7f5ec;border:1px solid #b7dec4;direction:ltr;text-align:left;line-height:1.9;">
               <div>Email: <strong>${esc(res.email)}</strong></div>
-              <div>Code: <strong style="font-size:17px;color:#003b8e;">${esc(res.login_code)}</strong></div>
+              <div>Code: <strong style="font-size:17px;color:#0b5726;">${esc(res.login_code)}</strong></div>
             </div>
           </div>
           <div class="modal-footer">
