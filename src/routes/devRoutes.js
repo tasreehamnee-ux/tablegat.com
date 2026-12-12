@@ -71,7 +71,10 @@ async function requireDeveloper(req, res, next) {
   try {
     const devSession = await getDevSession(req, res);
     if (!devSession) {
-      return res.status(401).json({ error: 'غير مصرح — يرجى تسجيل الدخول إلى لوحة المبرمج أولاً.' });
+      return res.status(401).json({
+        code: 'DEV_UNAUTHORIZED',
+        error: 'غير مصرح — يرجى تسجيل الدخول إلى لوحة المبرمج أولاً.'
+      });
     }
     req.devSessionToken = devSession.token;
     return next();
@@ -180,30 +183,40 @@ router.post('/logout', async (req, res, next) => {
 // ===== Change Developer Credentials =====
 router.post('/account', requireDeveloper, async (req, res, next) => {
   try {
-    const currentPassword = String(req.body.current_password || '');
+    const currentPassword = String(req.body.current_password || '').trim();
     const newEmail = req.body.new_email !== undefined
       ? String(req.body.new_email).trim().toLowerCase()
-      : null;
-    const newPassword = String(req.body.new_password || '');
-
-    if (!currentPassword) {
-      return res.status(400).json({ error: 'يرجى إدخال رمز الدخول الحالي للمبرمج.' });
-    }
+      : '';
+    const newPassword = String(req.body.new_password || '').trim();
 
     const store = getStore();
     const settings = await store.getSettings();
-    const valid = await verifyDevPassword(settings, currentPassword);
-    if (!valid) {
-      return res.status(401).json({ error: 'رمز الدخول الحالي غير صحيح.' });
+    const currentCreds = resolveDevCredentials(settings);
+
+    // If current_password is supplied, verify it (return 400, NOT 401, so the session is not dropped)
+    if (currentPassword) {
+      const valid =
+        (await verifyDevPassword(settings, currentPassword)) ||
+        (await verifyDevPassword(settings, String(req.body.current_password || '')));
+      if (!valid) {
+        return res.status(400).json({ error: 'رمز الدخول الحالي غير صحيح. يمكنك تركه فارغاً ما دمت مسجلاً للدخول.' });
+      }
     }
 
     const patch = {};
-    if (newEmail) {
+    if (newEmail && newEmail !== currentCreds.email) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
-        return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح.' });
+        return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@domain.com).' });
+      }
+      patch.dev_email = newEmail;
+    } else if (newEmail && !settings.dev_email) {
+      // Persist current email explicitly if requested alongside password or initial save
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+        return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@domain.com).' });
       }
       patch.dev_email = newEmail;
     }
+
     if (newPassword) {
       if (newPassword.length < 6) {
         return res.status(400).json({ error: 'رمز الدخول الجديد يجب أن لا يقل عن 6 أحرف.' });
@@ -212,15 +225,16 @@ router.post('/account', requireDeveloper, async (req, res, next) => {
     }
 
     if (Object.keys(patch).length === 0) {
-      return res.status(400).json({ error: 'لم تقم بإدخال أي تعديل جديد.' });
+      return res.status(400).json({ error: 'يرجى إدخال بريد إلكتروني جديد أو رمز دخول جديد للحفظ.' });
     }
 
-    const updated = await store.updateSettings(patch);
-    const creds = resolveDevCredentials(updated);
+    await store.updateSettings(patch);
+    const verifiedSettings = await store.getSettings();
+    const creds = resolveDevCredentials(verifiedSettings);
 
     res.json({
       ok: true,
-      message: 'تم تحديث بيانات حساب المبرمج بنجاح.',
+      message: 'تم حفظ البريد الإلكتروني ورمز الدخول الجديد للمبرمج بنجاح.',
       developer: {
         email: creds.email,
         using_default_password: creds.usingDefaultPassword

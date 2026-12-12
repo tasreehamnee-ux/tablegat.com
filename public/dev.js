@@ -8,7 +8,8 @@
     data: null,
     userSearch: '',
     userRoleFilter: 'all', // 'all' | 'admin' | 'approved' | 'pending' | 'disabled'
-    loading: false
+    loading: false,
+    accountFeedback: null
   };
 
   const appEl = document.getElementById('dev-app');
@@ -97,7 +98,7 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (res.status === 401 && state.authenticated) {
+      if (res.status === 401 && data.code === 'DEV_UNAUTHORIZED' && state.authenticated) {
         state.authenticated = false;
         state.data = null;
         render();
@@ -732,24 +733,46 @@
   }
 
   function renderSecurityTab() {
+    const fb = state.accountFeedback;
     return `
-      <div class="card" style="max-width:560px;">
+      <div class="card" style="max-width:580px;">
         <div class="card-header">
           <h3>إعدادات حساب المبرمج ورمز الدخول</h3>
         </div>
         <div class="card-body">
-          <form id="dev-account-form" autocomplete="off">
-            <div class="form-group">
-              <label class="form-label">البريد الإلكتروني للمبرمج</label>
-              <input type="email" name="new_email" class="form-control" value="${esc(state.developer?.email || '')}" required />
+          <div style="padding:10px 14px;border-radius:10px;background:#f4f7f5;border:1px solid var(--slate-200);margin-bottom:16px;font-size:13px;">
+            البريد الحالي للمبرمج: <strong dir="ltr">${esc(state.developer?.email || '')}</strong>
+          </div>
+
+          ${fb && fb.type === 'error' ? `
+            <div style="padding:12px 14px;border-radius:10px;background:#fee2e2;border:1px solid #fecaca;color:#991b1b;margin-bottom:14px;font-size:13px;">
+              ${esc(fb.message)}
             </div>
+          ` : ''}
+
+          ${fb && fb.type === 'success' ? `
+            <div style="padding:14px;border-radius:12px;background:#e7f5ec;border:1px solid #b7dec4;color:#0b5726;margin-bottom:16px;font-size:13.5px;line-height:1.9;">
+              <div><strong>${esc(fb.message)}</strong></div>
+              <div style="direction:ltr;text-align:left;margin-top:6px;">
+                <div>Email: <strong>${esc(fb.email)}</strong></div>
+                ${fb.newPassword ? `<div>Password: <strong>${esc(fb.newPassword)}</strong></div>` : ''}
+              </div>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-copy-dev-creds" style="margin-top:8px;">نسخ البيانات الجديدة</button>
+            </div>
+          ` : ''}
+
+          <form id="dev-account-form" autocomplete="off" novalidate>
             <div class="form-group">
-              <label class="form-label">رمز الدخول الحالي للمبرمج *</label>
-              <input type="password" name="current_password" class="form-control" required autocomplete="new-password" />
+              <label class="form-label">البريد الإلكتروني الجديد للمبرمج</label>
+              <input type="email" name="new_email" id="dev-new-email" class="form-control" dir="ltr" value="${esc(state.developer?.email || '')}" required placeholder="example@domain.com" />
             </div>
             <div class="form-group">
               <label class="form-label">رمز الدخول الجديد للمبرمج (6 أحرف على الأقل)</label>
-              <input type="password" name="new_password" class="form-control" minlength="6" placeholder="اتركه فارغاً إذا أردت تغيير البريد فقط" autocomplete="new-password" />
+              <div style="display:flex;gap:8px;">
+                <input type="text" name="new_password" id="dev-new-password" class="form-control" dir="ltr" minlength="6" placeholder="اكتب الرمز الجديد أو اضغط توليد تلقائي" autocomplete="new-password" />
+                <button type="button" class="btn btn-soft" id="btn-gen-dev-password">توليد تلقائي</button>
+              </div>
+              <small style="color:var(--slate-500);display:block;margin-top:4px;">اتركه فارغاً إذا أردت تغيير البريد الإلكتروني فقط.</small>
             </div>
             <button type="submit" class="btn btn-primary">حفظ بيانات المبرمج</button>
           </form>
@@ -1018,25 +1041,66 @@
       }
     });
 
+    document.getElementById('btn-gen-dev-password')?.addEventListener('click', () => {
+      const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const c1 = letters[Math.floor(Math.random() * letters.length)];
+      const c2 = letters[Math.floor(Math.random() * letters.length)];
+      const num = Math.floor(100000 + Math.random() * 900000);
+      const input = document.getElementById('dev-new-password');
+      if (input) input.value = `Dev-${c1}${c2}${num}`;
+    });
+
+    document.getElementById('btn-copy-dev-creds')?.addEventListener('click', () => {
+      const fb = state.accountFeedback;
+      if (!fb) return;
+      const lines = [`البريد الإلكتروني للمبرمج: ${fb.email}`];
+      if (fb.newPassword) lines.push(`رمز الدخول للمبرمج: ${fb.newPassword}`);
+      copyText(lines.join('\n'), 'تم نسخ بيانات دخول المبرمج الجديدة.');
+    });
+
     document.getElementById('dev-account-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.target.querySelector('button[type="submit"]');
+      const fd = new FormData(e.target);
+      const newEmail = String(fd.get('new_email') || '').trim().toLowerCase();
+      const newPassword = String(fd.get('new_password') || '').trim();
+
+      if (newEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+        state.accountFeedback = { type: 'error', message: 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@domain.com).' };
+        showToast(state.accountFeedback.message, 'error');
+        render();
+        return;
+      }
+      if (newPassword && newPassword.length < 6) {
+        state.accountFeedback = { type: 'error', message: 'رمز الدخول الجديد يجب أن لا يقل عن 6 أحرف.' };
+        showToast(state.accountFeedback.message, 'error');
+        render();
+        return;
+      }
+
       btn.disabled = true;
       try {
-        const fd = new FormData(e.target);
         const res = await api('/api/dev/account', {
           method: 'POST',
           body: {
-            new_email: fd.get('new_email'),
-            current_password: fd.get('current_password'),
-            new_password: fd.get('new_password') || ''
+            new_email: newEmail,
+            new_password: newPassword
           }
         });
+        await loadDashboard();
         state.developer = res.developer;
+        state.accountFeedback = {
+          type: 'success',
+          message: res.message,
+          email: res.developer.email,
+          newPassword: newPassword || ''
+        };
         showToast(res.message, 'success');
         render();
       } catch (err) {
+        state.accountFeedback = { type: 'error', message: err.message };
         showToast(err.message, 'error');
+        render();
       } finally {
         btn.disabled = false;
       }
